@@ -1,0 +1,53 @@
+# Trust VM v0.1.0 — OpenBao host
+
+**Project:** J. Apps - AI-Coding Tooling · **Module:** crypto-contract/infra/trust-vm · **Version:** 0.1.0
+
+Small Debian 13 VM (2 vCPU, 2 GB RAM, 20 GB disk on an encrypted dataset)
+that runs only OpenBao. Addresses and user names are passed at run time and
+never committed.
+
+## Order
+
+| Step | Script / action | Who |
+|------|-----------------|-----|
+| 1 | Debian 13 netinst, only "SSH server", root password empty | human |
+| 2 | Dedicated SSH key in `authorized_keys`, temporary `/etc/sudoers.d/90-setup` | human |
+| 3 | `harden.sh` — key-only SSH with PQ-first KEX, ufw LAN-only, swap removed, sysctl, no core dumps, security updates without auto-reboot | agent |
+| 4 | `install-openbao.sh` — pinned GPG key, signed checksums, SHA-256, then `.deb` | agent |
+| 5 | `configure-openbao.sh` — raft storage, TLS 1.3 only (X25519MLKEM768 negotiated), bootstrap cert, API port LAN-only | agent |
+| 6 | `bao operator init -key-shares=5 -key-threshold=3`, unseal, `bao login` | **human only** — shares never pass through an agent |
+| 7 | `bootstrap-openbao.sh` + `policies/admin.hcl` — engines `secret/` (kv-v2) and `transit/`, admin policy, orphan periodic admin token piped into `bao login`, root token revoked | agent |
+| 8 | Weekly token renewal timer (user unit `bao-token-renew.timer`) | agent |
+| 9 | `setup-backup.sh` — daily raft snapshot by system user `bao-backup` with a snapshot-only token, pushed via `rrsync -wo` (write-only: no read-back, no delete); the target prunes after 30 days | agent |
+| 10 | Hourly recursive ZFS snapshot of the VM's dataset on the host, kept 2 weeks | human/agent in the NAS UI |
+| 11 | `wireguard.sh` — point-to-point tunnel with PSK; the trust VM dials out (no inbound port at home, keepalive 25 s). Trust side: only the hub may reach TCP 8200 on `wg0`. Hub side: every new connection arriving from the tunnel is dropped (INPUT and FORWARD). Keys never leave their host; the PSK is piped host to host | agent |
+| 12 | `setup-pki.sh` — root CA (`pki/`, 10 y) and intermediate (`pki_int/`, 5 y), ECDSA P-384, keys generated inside OpenBao. Role `trust-server` for OpenBao itself, role `service` (`*.japps.internal`, max 30 d) for phase 3. Server cert 90 d with all LAN/tunnel SANs, renewed weekly by `bao-cert-renew.timer` with a token that can only issue that cert; reload does not seal | agent |
+| 13 | Remove `/etc/sudoers.d/90-setup` | agent |
+
+Clients trust the root CA (`/etc/openbao/ca.crt` on the VM, `pki/ca/pem` from the
+API). Windows Schannel clients report "revocation status unknown" because the CRL
+is served over HTTPS by the same CA; OpenSSL-based clients are unaffected.
+
+The audit device is declared in `openbao.hcl`: OpenBao 2.x refuses audit devices
+created through the API, so no token can turn auditing off.
+
+Run a script from the admin PC:
+
+```bash
+tr -d '\r' < harden.sh | ssh trust-vm 'sudo LAN_CIDR=<lan>/24 ADMIN_USER=<user> bash -s'
+```
+
+## Unseal after every reboot
+
+A reboot seals OpenBao (by design). Three share holders run `bao operator unseal`
+on the VM. Unattended upgrades never reboot automatically for that reason.
+
+## License
+
+**MIT** © 2026 J. Apps — full text: repository root [`LICENSE`](../../../../LICENSE).
+
+## Support & Contact
+
+- **Email:** contact@jappshome.de
+- **Website:** [jappshome.de](https://jappshome.de)
+- **Support:** [Buy Me a Coffee](https://buymeacoffee.com/J.Apps)

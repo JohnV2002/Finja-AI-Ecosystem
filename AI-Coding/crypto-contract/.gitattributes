@@ -1,0 +1,3 @@
+# Crypto Contract 0.1.0: shell scripts and HCL run on Linux hosts and must keep LF endings.
+*.sh  text eol=lf
+*.hcl text eol=lf
