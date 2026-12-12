@@ -1,0 +1,35 @@
+# ============================================================================
+# Project: J. Apps - AI-Coding Tooling
+# Module: AI-Coding/crypto-contract/runtime/python / pyproject.toml
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 0.1.0
+# Description: Package metadata for jcrypto, the canonical Crypto Contract runtime.
+# New in v0.1.0: First jcrypto release (profile pq-hybrid-2026).
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+# ============================================================================
+
+[project]
+name = "jcrypto"
+version = "0.1.0"
+description = "J. Apps crypto runtime: envelope encryption, PQ hybrid sealing and signatures, Argon2id"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "J. Apps", email = "contact@jappshome.de" }]
+keywords = ["cryptography", "post-quantum", "ml-kem", "ml-dsa", "envelope-encryption", "j-apps"]
+# Minimums are the versions jcrypto is tested with (latest on 2026-12-12): ML-KEM/ML-DSA via OpenSSL 4.1.
+dependencies = ["cryptography>=51.0.1", "argon2-cffi>=25.1"]
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["jcrypto*"]
+
+[tool.error-contract]
+exempt = true
+reason = "jcrypto raises typed JCryptoError subclasses with stable reasons; consuming projects map them to their own codes."
+
+[tool.analytics-contract]
+exempt = true
+reason = "A crypto runtime never emits telemetry itself; consuming projects count outcomes."
