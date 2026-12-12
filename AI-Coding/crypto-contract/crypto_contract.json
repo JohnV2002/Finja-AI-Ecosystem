@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "profile": "pq-hybrid-2026",
+  "project": {
+    "id": "crypto-contract",
+    "languages": ["python"]
+  },
+  "data": {
+    "customer_data": false,
+    "stores": []
+  },
+  "keys": {
+    "provider": "env-transitional",
+    "kek_env_prefix": "JCRYPTO_KEK_",
+    "rotation_days": 90
+  },
+  "secrets": {
+    "source": "env",
+    "env_files": []
+  },
+  "exceptions": [
+    {
+      "rule": "CC-PQ-001",
+      "path": "runtime/python/jcrypto/hybrid.py",
+      "reason": "X25519 is only used together with ML-KEM-768 inside the hybrid KEM."
+    },
+    {
+      "rule": "*",
+      "path": "crypto_contract/rules.py",
+      "reason": "Rule definitions contain the very patterns they detect."
+    }
+  ],
+  "scan_exclude": [
+    {
+      "path": "tests",
+      "reason": "Scanner tests contain intentionally insecure sample code."
+    },
+    {
+      "path": "runtime/python/tests",
+      "reason": "Tamper tests build intentionally broken inputs."
+    }
+  ]
+}
