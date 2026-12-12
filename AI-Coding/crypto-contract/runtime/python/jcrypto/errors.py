@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  jcrypto / errors.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.1.0
+  Version: 0.2.0
   Description: Typed jcrypto failures with stable reasons and no secret detail.
 
   New in v0.1.0:

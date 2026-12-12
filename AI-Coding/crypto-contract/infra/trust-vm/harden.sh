@@ -3,14 +3,17 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/trust-vm/harden.sh
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.1.0
-# Description: Baseline hardening for the Debian 13 trust VM (OpenBao host).
-# New in v0.1.0: SSH key-only + PQ-first KEX, ufw LAN-only, no swap, sysctl, unattended security updates.
+# Version: 0.2.0
+# Description: Baseline hardening for the Debian 13 trust and watch VMs.
+# New in v0.2.0: optional SWAP_MODE=zram for the watch VM (RAM-only swap); also used for the watch VM.
+# Earlier in v0.1.0: SSH key-only + PQ-first KEX, ufw LAN-only, no swap, sysctl, unattended security updates.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.
 # ============================================================================
 #
 # Run as root on the VM, values come from the environment (never committed):
 #   ssh trust-vm 'sudo LAN_CIDR=<lan>/24 ADMIN_USER=<user> bash -s' < harden.sh
+# Optional SWAP_MODE=zram (watch VM): compressed swap in RAM only, so nothing is
+# paged to disk but small Docker hosts survive memory spikes. Default: off.
 # Idempotent: safe to run again after changes.
 set -euo pipefail
 
@@ -31,6 +34,12 @@ for dev in $(swapon --show=NAME --noheadings); do
     wipefs -q -a "$dev"   # no signature left, so nothing can re-enable it (also not gpt-auto)
 done
 sed -i -E 's|^([^#][^ \t]+[ \t]+none[ \t]+swap[ \t].*)$|# trust-vm: swap disabled # \1|' /etc/fstab
+if [ "${SWAP_MODE:-off}" = "zram" ]; then
+    step "zram swap (RAM only, never on disk)"
+    apt-get -y -q install zram-tools
+    printf 'ALGO=zstd\nPERCENT=50\nPRIORITY=100\n' > /etc/default/zramswap
+    systemctl restart zramswap
+fi
 
 step "SSH: key only, one user, PQ-first key exchange"
 cat > /etc/ssh/sshd_config.d/10-trust-hardening.conf <<EOF

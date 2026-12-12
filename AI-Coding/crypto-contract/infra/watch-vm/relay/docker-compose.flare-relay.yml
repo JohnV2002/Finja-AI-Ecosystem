@@ -1,0 +1,45 @@
+# Project: J. Apps - AI-Coding Tooling
+# Module: AI-Coding/crypto-contract / infra/watch-vm/relay/docker-compose.flare-relay.yml
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 0.2.0
+# Description: Runs on the OLD Docker host after Flare moved to the watch VM. Takes over the
+#   Flare API's old addresses (loopback port for the host agents, flare-api alias for Finja)
+#   and forwards over TLS 1.3 to the watch VM, verified against the J. Apps root CA.
+# New in v0.2.0: first version. Addresses come from .env next to this file.
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+
+name: flare-relay
+services:
+  flare-relay:
+    image: ${RELAY_BASE_IMAGE:?set a digest-pinned Python image}
+    container_name: flare-relay
+    command: ["python", "-I", "/relay/relay.py"]
+    restart: unless-stopped
+    environment:
+      RELAY_TLS_MODE: client
+      RELAY_LISTEN_PORT: "8077"
+      RELAY_TARGET_HOST: ${RELAY_TARGET_HOST:?set the watch VM address}
+      RELAY_TARGET_PORT: "8443"
+      RELAY_TLS_CA: /tls/root-ca.crt
+      RELAY_TLS_SERVER_NAME: ${RELAY_TLS_SERVER_NAME:?set the watch VM certificate name}
+    volumes:
+      - ./relay.py:/relay/relay.py:ro
+      - ./root-ca.crt:/tls/root-ca.crt:ro
+    ports:
+      - "127.0.0.1:8079:8077"
+    networks:
+      default: {}
+      flare-finja-private:
+        aliases:
+          - flare-api
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    user: "65534:65534"
+    pids_limit: 32
+    mem_limit: 64m
+
+networks:
+  flare-finja-private:
+    external: true
+    name: flare-finja-private

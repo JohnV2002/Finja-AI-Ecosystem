@@ -3,7 +3,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/trust-vm/install-openbao.sh
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.1.0
+# Version: 0.2.0
 # Description: Download, verify (GPG + SHA-256) and install the OpenBao .deb on the trust VM.
 # New in v0.1.0: Pinned release key fingerprint; refuses to install on any mismatch.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.

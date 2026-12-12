@@ -1,11 +1,12 @@
-# Crypto Contract 0.1.0 — Security Era Plan and Engine
+# Crypto Contract 0.2.0 — Security Era Plan and Engine
 
 **Project:** Finja AI Ecosystem  
 **Module:** AI-Coding / Crypto Contract  
 **Author:** J. Apps (JohnV2002 / Sodakiller1)  
-**Version:** 0.1.0  
+**Version:** 0.2.0  
 **Description:** Architecture, decisions and the phase 1 engine of the J. Apps Security Era (roadmap Phase 4).  
-**New in 0.1.0:** Plan and decisions of 2026-12-12; `crypto-contract` CLI (scanner, secrets audit, gate) and the `jcrypto` runtime.  
+**New in 0.2.0:** Watch VM (phase 3a): Docker install, PKI-backed TLS 1.3 relay, Analytics + Flare moved, Flare tokens renewed into OpenBao; Error Box defined.  
+**Earlier in 0.1.0:** Plan and decisions of 2026-12-12; `crypto-contract` CLI (scanner, secrets audit, gate) and the `jcrypto` runtime.  
 **Copyright:** (c) 2026 J. Apps — Licensed under the MIT License.
 
 > Status: **phase 1 built** (engine + `jcrypto` + tests). This file stays the
@@ -85,7 +86,7 @@ crypto (AES-256) and hashes stay safe.
 | Tier | Members | May | Must never |
 |------|---------|-----|------------|
 | Trust | Key server, entropy service, contract policies | hold master keys, issue identities, rotate, audit | run workloads, be reachable from the internet, hold customer data |
-| Watch | Flare, Analytics Collector, Error Box | read health, logs, audit counts; propose repairs | read secrets or keys; own a raw `docker.sock` (use a read-only socket proxy); repair without human approval |
+| Watch | Flare, Analytics Collector, Error Box (the Error Contract pipeline: projects raise structured codes instead of `print`, the collector counts them, Flare acts past a threshold) | read health, logs, audit counts; propose repairs | read secrets or keys; own a raw `docker.sock` (use a read-only socket proxy); repair without human approval |
 | Workloads | Finja, MSR, Website, all other projects | fetch their own secrets, unwrap their own data keys | see another project's keys or secrets |
 
 ### Envelope encryption (why the trust VM is not a bottleneck)
@@ -221,7 +222,8 @@ Requires `cryptography` with ML-KEM/ML-DSA (verified with 51.0.1 on OpenSSL 4.1)
 |-------|------|--------|
 | 1 | Contract spec, `jcrypto` (Python), scanner, secret scan across all projects; replace weak production passwords immediately | 🟡 engine + jcrypto built; password replacement pending |
 | 2 | Trust VM on TrueNAS: OpenBao, Shamir unseal, audit, PKI, WireGuard, off-NAS snapshot backups (scripts: `infra/trust-vm`) | ✅ 2026-12-12: VM hardened, OpenBao 2.7.3 (raft, TLS 1.3 + X25519MLKEM768), Shamir 3-of-5, config-only audit, admin token (root revoked), daily write-only off-site snapshots, WireGuard with PSK to the hub, PKI with auto-renewed server cert |
-| 3 | **New Docker host, built clean** (roadmap 4.4) instead of migrating into the old one: hardened Debian on an encrypted dataset, Docker with user-namespace remap, read-only socket proxy, secrets only from OpenBao (one identity per project), TLS from the PKI. **Watch tier moves in first** (Flare, Analytics Collector, Error Box) so every later project lands under supervision | ⬜ next |
+| 3a | **Watch VM** (D5): hardened Debian 13, Docker with pinned repo key, zram instead of disk swap. Analytics Collector and Flare core moved off the old Docker host; old addresses kept alive by relays, the Flare hop runs over TLS 1.3 (X25519MLKEM768) with a PKI certificate renewed weekly; exposed Flare agent tokens renewed, source of truth in OpenBao | ✅ 2026-12-12 |
+| 3b | **New Docker host, built clean** (roadmap 4.4): hardened Debian on an encrypted dataset, Docker with user-namespace remap, read-only socket proxy, secrets only from OpenBao (one identity per project), TLS from the PKI | ⬜ next |
 | 4 | Move projects one by one onto the new host (MSR on the hub joins OpenBao through the tunnel); weak and reused secrets are replaced by new OpenBao secrets on the way, not edited in `.env`; retire the old Docker VM | ⬜ |
 | 5 | Flare control plane (roadmap 4.6); entropy transport + feeder | 🟡 collector app exists |
 | 6 | Data lifecycle: retention, deletion, backups | ⬜ |

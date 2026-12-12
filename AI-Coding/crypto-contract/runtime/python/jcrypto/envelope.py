@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  jcrypto / envelope.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.1.0
+  Version: 0.2.0
   Description: Envelope encryption with per-message data keys and KEK rotation.
 
   New in v0.1.0:

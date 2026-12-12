@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  crypto_contract / __init__.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.1.0
+  Version: 0.2.0
   Description: Public package identity for Crypto Contract.
 
   New in v0.1.0:
@@ -20,4 +20,4 @@
 ======================================================================
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
