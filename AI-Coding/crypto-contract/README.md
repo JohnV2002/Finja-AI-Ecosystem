@@ -1,0 +1,247 @@
+# Crypto Contract 0.1.0 — Security Era Plan and Engine
+
+**Project:** Finja AI Ecosystem  
+**Module:** AI-Coding / Crypto Contract  
+**Author:** J. Apps (JohnV2002 / Sodakiller1)  
+**Version:** 0.1.0  
+**Description:** Architecture, decisions and the phase 1 engine of the J. Apps Security Era (roadmap Phase 4).  
+**New in 0.1.0:** Plan and decisions of 2026-12-12; `crypto-contract` CLI (scanner, secrets audit, gate) and the `jcrypto` runtime.  
+**Copyright:** (c) 2026 J. Apps — Licensed under the MIT License.
+
+> Status: **phase 1 built** (engine + `jcrypto` + tests). This file stays the
+> single source of truth for the plan; update it when decisions change.
+
+## Quick start
+
+```powershell
+cd AI-Coding\crypto-contract
+python -m pip install -e .                 # crypto-contract CLI (no dependencies)
+python -m pip install -e .\runtime\python  # jcrypto runtime (cryptography, argon2-cffi)
+
+crypto-contract detect PROJECT
+crypto-contract init PROJECT               # writes crypto_contract.json
+crypto-contract scan PROJECT
+crypto-contract secrets PROJECT [MORE ...] # never prints values
+crypto-contract gate PROJECT               # changed files; --all for everything
+```
+
+```python
+import jcrypto
+from jcrypto.keys import EnvKeySource
+
+keys = EnvKeySource.from_env()          # JCRYPTO_KEK_<ID>, JCRYPTO_KEK_CURRENT
+token = jcrypto.encrypt_text("kunde@example.org", keys=keys, context="customers.email:42")
+email = jcrypto.decrypt_text(token, keys=keys, context="customers.email:42")
+stored = jcrypto.hash_password("correct horse battery staple")
+```
+
+Layout: `crypto_contract/` (CLI and scanner), `runtime/python/jcrypto/`
+(runtime library, own `pyproject.toml`), `skill-pack/crypto-contract/`
+(agent skill and always-active rules), `tests/` and `runtime/python/tests/`.
+
+## Why
+
+J. Apps projects handle real customer data most of the time. Production `.env`
+files have held weak passwords, and every project rolled its own crypto (or none).
+The Security Era builds one shared, audited foundation **before Finja V3**, so
+that V3 and every later project start on top of it.
+
+Trigger: in December 2026 several large vendors jointly urged migration to the
+NIST post-quantum standards. RSA and SHA-256 are **not** broken; the real risk is
+"harvest now, decrypt later" against today's key exchange (RSA/ECDH). Symmetric
+crypto (AES-256) and hashes stay safe.
+
+## Ground rules (non-negotiable)
+
+1. **No custom cryptography.** Only vetted libraries (Python `cryptography` on
+   OpenSSL 3.5+, libsodium, liboqs only where needed) and a vetted key server.
+2. **Hybrid key exchange:** X25519 + ML-KEM-768 everywhere a connection is built.
+3. **Symmetric:** AES-256-GCM or XChaCha20-Poly1305. New hashes SHA-384/512,
+   SHA3 or BLAKE2b; SHA-256/HMAC-SHA-256 remain allowed. Passwords: Argon2id.
+4. **Crypto agility:** every encrypted record carries a header with format
+   version and algorithm ID, so a later switch is config + re-encryption job.
+5. **Randomness comes from the OS** (`secrets`, `getrandom`). Physical entropy is
+   only ever mixed in, never the sole source.
+6. **One project, one identity, own keys.** A compromised MSR must not reach
+   Finja's memory or any other project's keys.
+7. **No secrets in `.env` as the target state.** Projects hold one short-lived
+   identity credential and fetch only their own secrets at start.
+
+## Architecture: three tiers
+
+```text
+ TIER 1 — TRUST (own small VM, does nothing else)
+ ┌────────────────────────────────────────────────┐
+ │ OpenBao: keys, secrets, PKI, transit, audit    │ ← Entropy service mixes into
+ │ rotation · policies · one identity per project │   the VM's kernel pool
+ └───────────────┬────────────────────────────────┘
+       mTLS over WireGuard (PSK), "give me MY key" only
+                 │
+ TIER 2 — WATCH  │                 TIER 3 — WORKLOADS
+ Flare · Analytics · Error Box     Finja · MSR · Website · every project
+ sees state, never secrets         encrypts locally with jcrypto
+```
+
+| Tier | Members | May | Must never |
+|------|---------|-----|------------|
+| Trust | Key server, entropy service, contract policies | hold master keys, issue identities, rotate, audit | run workloads, be reachable from the internet, hold customer data |
+| Watch | Flare, Analytics Collector, Error Box | read health, logs, audit counts; propose repairs | read secrets or keys; own a raw `docker.sock` (use a read-only socket proxy); repair without human approval |
+| Workloads | Finja, MSR, Website, all other projects | fetch their own secrets, unwrap their own data keys | see another project's keys or secrets |
+
+### Envelope encryption (why the trust VM is not a bottleneck)
+
+The trust VM does **not** encrypt every record. Each project gets data keys
+(DEKs) wrapped by a key-encryption key (KEK) that never leaves the trust VM.
+Projects encrypt locally with `jcrypto`; the trust VM only wraps and unwraps.
+Running projects cache unwrapped DEKs in memory, so a short trust-VM outage does
+not stop them; only cold starts need it.
+
+## Decisions (2026-12-12)
+
+| # | Topic | Decision | Notes |
+|---|-------|----------|-------|
+| D1 | Where the trust VM runs | Small VM on the home TrueNAS, 2–4 GB RAM | Own hardware: a rented vServer host could read RAM. OpenBao needs well under 1 GB. Put its disk on an encrypted ZFS dataset. |
+| D2 | Key server | **OpenBao** (open-source Vault fork, Linux Foundation) — recommended, confirm during phase 2 | Verify then: current version, Go ≥ 1.24 build (hybrid ML-KEM TLS by default), transit key types. |
+| D3 | Unseal after reboot | **Shamir 3-of-5**, manual | Each reboot needs 3 shares. Rule: **no place holds more than one share** (see below). |
+| D4 | Customer data | Differs per project: databases, JSON files, Docker volumes, external services | Contract needs a per-project data-store inventory (see below). |
+| D5 | Where the watch tier runs | **Own small Debian VM** (2 GB) for Flare, Analytics Collector and Error Box, separate from the new Docker workload VM | A compromised or runaway workload cannot blind or stop its watchers. |
+| D6 | Flare fix bridge (later) | Flare may propose and, after **human acceptance**, ship real fixes to production (error → fix → accepted → pushed) | Shape: the bridge never holds a shell or `docker.sock` on workload hosts. An accepted fix becomes a signed deploy request (jcrypto hybrid signature, human approval recorded); the workload host verifies the signature and applies only that change. Every step lands in the audit log. |
+
+### Share distribution for D3
+
+Five shares, threshold three, at most one per place, so no single breach unlocks
+the vault:
+
+1. Proton Pass (as a secure note; a passkey cannot hold a Shamir share)
+2. Paper copy in a safe
+3. Encrypted offline USB stick
+4. A second, separate place or trusted person
+5. Another physical location
+
+Initialise with per-share encryption where possible (`-pgp-keys`), revoke the
+initial root token after setup and regenerate it from shares only when needed.
+
+## Data-store inventory (per project)
+
+Each project's `crypto_contract.json` lists where customer data lives:
+
+| Kind | Required protection |
+|------|---------------------|
+| `database` | Field-level encryption for personal fields via `jcrypto`; DB credentials from the trust VM, rotated |
+| `json` | File-level envelope encryption; no plaintext copies in backups or logs |
+| `docker_volume` | Encrypted host storage (LUKS2 / ZFS encryption) plus app-level encryption for personal data |
+| `external` | Documented processor (GDPR Art. 28 agreement), what is sent, where, retention; tokens from the trust VM |
+
+## Secret handling
+
+| Secret class | Handling |
+|--------------|----------|
+| Database passwords | Dynamic, short TTL, rotated by the trust VM |
+| Internal service credentials | mTLS certificates from the trust VM's PKI, auto-renewed |
+| Third-party tokens (Discord, Twitch, APIs) | Stored in the trust VM with age tracking and rotation reminders; rotation is manual where the provider has no API |
+| Encryption keys | KEKs in the trust VM only; DEKs wrapped |
+
+Bootstrap ("secret zero"): each project gets exactly one identity credential
+(certificate or AppRole with a wrapped secret ID) that only grants its own path.
+
+## Transport
+
+- TLS 1.3 with X25519MLKEM768 at the edge and between services.
+- WireGuard between hosts (home ↔ rented vServer) **with pre-shared key**;
+  plain WireGuard is not post-quantum safe.
+- SSH with OpenSSH 10 (hybrid key exchange by default).
+- Docker networks do not encrypt by themselves; encryption is explicit.
+
+## Entropy service — Project Sir Fisholot 🐟
+
+```text
+Physical scene → phone camera → frame analysis → health tests
+  → conditioning (SHA-256/SHA3) → mTLS → entropy service
+  → mixed into the trust VM kernel pool (no entropy credit)
+```
+
+- Mixing only: the output is at least as strong as the OS generator alone, even
+  if the camera fails, the fish sleeps or someone manipulates the picture.
+- It does not measurably strengthen a healthy kernel generator; it is an extra
+  layer and an experiment, and stays optional.
+- Status: an Android collector app exists (v1.0.2, tested on a OnePlus); it
+  collects and conditions locally but has no network transport yet.
+- Long-running device: rooted Nokia 6 (TA-1021, Android 9, arm64, Magisk,
+  Termux). Since 2026-12-12: ADB authorised by key (no auth bypass), USB
+  debugging persistent, app v1.0.2 installed and starting cleanly.
+
+## Contract engine (built in 0.1.0)
+
+Same style as the Error, GitHub and Analytics contracts:
+
+| Command | Purpose | Exit 1 when |
+|---------|---------|-------------|
+| `detect` | languages, crypto libraries, data-store hints, env files, Docker | — |
+| `init` | writes `crypto_contract.json` (profile `pq-hybrid-2026`) | — |
+| `validate` | checks the contract; `data.customer_data` must be decided | violations |
+| `scan` | full source scan with 20 rules | critical/high findings |
+| `secrets` | strength, cross-project reuse and git/Docker hygiene of `.env` and compose secrets; **never prints values** | weak, placeholder, reused, hygiene |
+| `gate` | scan of changed files (git); `--all` for everything | critical/high findings |
+| `plan` | migration steps from contract + findings | — |
+| `preflight` | session summary, writes `.crypto_contract/ACTIVE.md` | — |
+| `install-skills` | skill + always-active rules for Codex, Grok, Claude | — |
+
+Rules: `CC-TLS-001/002` (disabled verification, old TLS), `CC-CIPH-001..004`
+(broken ciphers, ECB, static IV, unauthenticated modes), `CC-HASH-001/002`
+(MD5/SHA-1, escalated in security context), `CC-RAND-001` (non-crypto RNG for
+secrets), `CC-KEY-001..004` (private keys, hard-coded secrets, provider tokens,
+credentials in URLs — always redacted), `CC-JWT-001`, `CC-PWD-001/002`,
+`CC-RSA-001`, `CC-PQ-001` (classical public-key without hybrid), `CC-CMP-001`
+(non-constant-time compare), `CC-LOG-001` (secrets in logs).
+
+Exceptions always need a reason: `exceptions` / `scan_exclude` in
+`crypto_contract.json`, or inline `crypto-contract: allow CC-XXX-000 <reason>`
+(same line or the comment line above). Entries without a reason are ignored.
+
+### jcrypto 0.1.0 (Python runtime)
+
+| API | Algorithm |
+|-----|-----------|
+| `encrypt / decrypt / *_text / rewrap` | envelope: fresh AES-256-GCM data key per message, wrapped by a KEK (AES-256-GCM); `context` binds the value to its place; KEK rotation without touching the payload |
+| `seal / open_sealed`, `HybridPrivateKey` | X25519 + ML-KEM-768, HKDF-SHA-384 over the full transcript, AES-256-GCM |
+| `SigningKey / VerifyKey` | Ed25519 + ML-DSA-65; both must verify |
+| `hash_password / verify_password / needs_rehash` | Argon2id, t=3, m=64 MiB, p=4 (RFC 9106) |
+| `mac.mac / verify_mac / blind_index / digest` | HMAC-SHA-384, searchable blind index, SHA-2/SHA-3/BLAKE2 only |
+| `tokens.*` | OS CSPRNG, minimum 128 bits |
+| `keys.StaticKeySource / EnvKeySource` | key rings; OpenBao becomes another `KeySource` in phase 2/3 |
+
+Every blob starts with magic, format version and suite ID, so algorithms can
+change later without guessing. Errors are typed (`JCryptoError.reason`) and
+carry no secret detail; projects map them to their own Error Contract codes.
+Requires `cryptography` with ML-KEM/ML-DSA (verified with 51.0.1 on OpenSSL 4.1).
+
+## Phases
+
+| Phase | Work | Status |
+|-------|------|--------|
+| 1 | Contract spec, `jcrypto` (Python), scanner, secret scan across all projects; replace weak production passwords immediately | 🟡 engine + jcrypto built; password replacement pending |
+| 2 | Trust VM on TrueNAS: OpenBao, Shamir unseal, audit, PKI, WireGuard, off-NAS snapshot backups (scripts: `infra/trust-vm`) | ✅ 2026-12-12: VM hardened, OpenBao 2.7.3 (raft, TLS 1.3 + X25519MLKEM768), Shamir 3-of-5, config-only audit, admin token (root revoked), daily write-only off-site snapshots, WireGuard with PSK to the hub, PKI with auto-renewed server cert |
+| 3 | **New Docker host, built clean** (roadmap 4.4) instead of migrating into the old one: hardened Debian on an encrypted dataset, Docker with user-namespace remap, read-only socket proxy, secrets only from OpenBao (one identity per project), TLS from the PKI. **Watch tier moves in first** (Flare, Analytics Collector, Error Box) so every later project lands under supervision | ⬜ next |
+| 4 | Move projects one by one onto the new host (MSR on the hub joins OpenBao through the tunnel); weak and reused secrets are replaced by new OpenBao secrets on the way, not edited in `.env`; retire the old Docker VM | ⬜ |
+| 5 | Flare control plane (roadmap 4.6); entropy transport + feeder | 🟡 collector app exists |
+| 6 | Data lifecycle: retention, deletion, backups | ⬜ |
+| → | Finja V3 | 🔒 |
+
+## Open points
+
+- Trust VM availability: if the NAS is down, cold starts of projects on the
+  rented vServer cannot fetch secrets. Accept for now; consider a read replica later.
+- Key-server backups must not live only on the same NAS; encrypted snapshot
+  off-site, shares kept separately.
+- Per-project list of data stores (D4) still to be collected in phase 1.
+
+## License
+
+**MIT** (c) 2026 J. Apps — full text: repository root
+[`LICENSE`](../../LICENSE).
+
+## Support & Contact
+
+- **Email:** contact@jappshome.de
+- **Website:** [jappshome.de](https://jappshome.de)
+- **Support:** [Buy Me a Coffee](https://buymeacoffee.com/J.Apps)

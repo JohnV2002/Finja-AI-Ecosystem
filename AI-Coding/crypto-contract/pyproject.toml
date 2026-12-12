@@ -1,0 +1,37 @@
+# ============================================================================
+# Project: J. Apps - AI-Coding Tooling
+# Module: AI-Coding/crypto-contract / pyproject.toml
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 0.1.0
+# Description: Python package and CLI metadata for Crypto Contract.
+# New in v0.1.0: Scanner, secrets audit, contract file and agent skills.
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+# ============================================================================
+
+[project]
+name = "crypto-contract"
+version = "0.1.0"
+description = "J. Apps Crypto Contract: post-quantum hybrid profile, scanner and secrets audit"
+requires-python = ">=3.11"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "J. Apps", email = "contact@jappshome.de" }]
+keywords = ["cryptography", "post-quantum", "secrets", "security", "codex", "grok", "j-apps"]
+
+[project.scripts]
+crypto-contract = "crypto_contract.cli:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["crypto_contract*"]
+
+[tool.error-contract]
+exempt = true
+reason = "Crypto Contract tooling reports findings as CLI output and exit codes, like the sibling contracts."
+
+[tool.analytics-contract]
+exempt = true
+reason = "Crypto Contract tooling does not instrument its own scanner."

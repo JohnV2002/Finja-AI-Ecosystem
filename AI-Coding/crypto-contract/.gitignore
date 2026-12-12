@@ -1,0 +1,7 @@
+# Crypto Contract local Python artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.crypto_contract/
