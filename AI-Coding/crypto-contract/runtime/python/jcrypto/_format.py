@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  jcrypto / _format.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.3.0
+  Version: 0.4.0
   Description: Shared wire-format constants and helpers for versioned blobs.
 
   New in v0.1.0:

@@ -7,7 +7,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  infra/trust-vm / bao_guard.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.3.0
+  Version: 0.4.0
   Description: Read-only OpenBao guard: project isolation, config drift and
                published security advisories, checked independently of OpenBao.
 
