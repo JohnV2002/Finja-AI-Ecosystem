@@ -18,6 +18,7 @@
       raft peers, policy texts, AppRole roles); ACME, TLS listeners and the
       unauthenticated root/rekey endpoints checked on every run
     - GitHub security advisories matched against the running server version
+    - File locations fixed under the home directory (overrides only via environment, inside home)
 
 ----------------------------------------------------------------------
 
@@ -146,7 +147,7 @@ def check_policies(policies: dict[str, str], privileged: set[str]) -> list[Findi
             continue
         try:
             rules = parse_policy(text)
-        except (ValueError, json.JSONDecodeError) as err:
+        except ValueError as err:  # includes json.JSONDecodeError
             findings.append(Finding("BG-POLICY-PARSE", "high", name, f"policy cannot be checked: {err}"))
             continue
         if name.startswith("project-"):
@@ -409,14 +410,17 @@ def _diff_map(rule: str, what: str, old: dict, new: dict) -> list[Finding]:
 # CLI
 # --------------------------------------------------------------------------
 
+def guard_path(env: str, default: str) -> Path:
+    """Fixed file locations; an override via environment must stay inside the user's home."""
+    home = Path.home().resolve()
+    path = (home / (os.environ.get(env) or default)).resolve()
+    if not path.is_relative_to(home):
+        raise GuardUnchecked(f"{env} must point inside the home directory")
+    return path
+
+
 def main(argv: list[str] | None = None) -> int:
-    home = Path.home()
     ap = argparse.ArgumentParser(description="Read-only OpenBao guard (isolation, drift, advisories).")
-    ap.add_argument("--token-file", default=os.environ.get("BAO_GUARD_TOKEN_FILE", home / ".config/bao-guard/token"))
-    ap.add_argument("--baseline",
-                    default=os.environ.get("BAO_GUARD_BASELINE", home / ".config/bao-guard/baseline.json"))
-    ap.add_argument("--state-file",
-                    default=os.environ.get("BAO_GUARD_STATE", home / ".local/state/bao-guard/last.json"))
     ap.add_argument("--write-baseline", action="store_true", help="record the current state as reviewed baseline")
     ap.add_argument("--privileged", default="admin,bao-guard",
                     help="comma-separated policies exempt from the privilege rules (baseline only)")
@@ -425,17 +429,19 @@ def main(argv: list[str] | None = None) -> int:
 
     findings: list[Finding] = []
     unchecked: list[str] = []
+    state_file = Path.home() / ".local/state/bao-guard/last.json"
     try:
-        token = Path(args.token_file).read_text().strip()
+        state_file = guard_path("BAO_GUARD_STATE", ".local/state/bao-guard/last.json")
+        baseline_path = guard_path("BAO_GUARD_BASELINE", ".config/bao-guard/baseline.json")
+        token = guard_path("BAO_GUARD_TOKEN_FILE", ".config/bao-guard/token").read_text().strip()
         bao = Bao(os.environ.get("BAO_ADDR", "https://127.0.0.1:8200"),
                   os.environ.get("BAO_CACERT", "/etc/openbao/ca.crt"), token)
         state = collect_state(bao)
     except (OSError, GuardUnchecked) as err:
         print(f"bao-guard: UNCHECKED: {err}", file=sys.stderr)
-        _write_state(args.state_file, "unchecked", [], [str(err)])
+        _write_state(state_file, "unchecked", [], [str(err)])
         return EXIT_UNCHECKED
 
-    baseline_path = Path(args.baseline)
     if args.write_baseline:
         hard = [x for x in check_state(state, None) if x.severity == "high"]
         for x in hard:
@@ -468,13 +474,18 @@ def main(argv: list[str] | None = None) -> int:
         except GuardUnchecked as err:
             unchecked.append(str(err))
 
-    status = "findings" if findings else ("unchecked" if unchecked else "ok")
+    if findings:
+        status = "findings"
+    elif unchecked:
+        status = "unchecked"
+    else:
+        status = "ok"
     for x in findings:
         print(f"[{x.severity.upper()}] {x.rule} {x.subject}: {x.message}")
     for note in unchecked:
         print(f"[UNCHECKED] {note}")
     print(f"bao-guard: {status} (server {state['version']}, {len(findings)} findings, {len(unchecked)} unchecked)")
-    _write_state(args.state_file, status, findings, unchecked)
+    _write_state(state_file, status, findings, unchecked)
     return {"ok": EXIT_OK, "findings": EXIT_FINDINGS}.get(status, EXIT_UNCHECKED)
 
 

@@ -11,7 +11,7 @@
 
   New in v0.3.0:
     - Policy parser, isolation and privilege rules, AppRole rules,
-      advisory version matching, baseline drift
+      advisory version matching, baseline drift, file locations confined to home
 
 ----------------------------------------------------------------------
 
@@ -24,9 +24,11 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 _SPEC = importlib.util.spec_from_file_location(
     "bao_guard", Path(__file__).resolve().parents[1] / "infra" / "trust-vm" / "bao_guard.py")
@@ -161,6 +163,15 @@ class Advisories(unittest.TestCase):
         self.assertEqual(len(bg.check_advisories([adv], self.V, {"ldap"})), 1)
 
 
+class GuardPaths(unittest.TestCase):
+    def test_override_must_stay_in_home(self):
+        with mock.patch.dict(os.environ, {"BAO_GUARD_STATE": "../../etc/passwd"}):
+            with self.assertRaises(bg.GuardUnchecked):
+                bg.guard_path("BAO_GUARD_STATE", "x")
+        with mock.patch.dict(os.environ, {"BAO_GUARD_STATE": "custom/last.json"}):
+            self.assertEqual(bg.guard_path("BAO_GUARD_STATE", "x"), (Path.home() / "custom/last.json").resolve())
+
+
 class StateDrift(unittest.TestCase):
     def state(self, **over):
         base = {"version": "2.7.3", "sealed": False, "standby": False,
@@ -183,7 +194,7 @@ class StateDrift(unittest.TestCase):
                         policies={"project-alpha": OWN + "\n# edited",
                                   "new": 'path "kv/x" { capabilities = ["read"] }'})
         found = {f.rule for f in bg.check_state(st, baseline)}
-        self.assertTrue({"BG-VERSION", "BG-AUTH", "BG-AUDIT", "BG-RAFT", "BG-POLICY"} <= found, found)
+        self.assertLessEqual({"BG-VERSION", "BG-AUTH", "BG-AUDIT", "BG-RAFT", "BG-POLICY"}, found)
 
     def test_runtime_rules_without_baseline(self):
         st = self.state(acme={"pki/": True}, unauth_endpoints={"sys/rekey/init": 200},

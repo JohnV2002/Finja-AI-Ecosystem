@@ -28,7 +28,7 @@ install -m 0700 "$SRC/bao_guard.py" "$LIB/bao_guard.py"
 bao policy write bao-guard "$SRC/bao-guard.hcl" >/dev/null
 
 echo "==> Token (orphan, periodic 7 d, renewed by every run)"
-if [ ! -s "$CONF/token" ]; then
+if [[ ! -s "$CONF/token" ]]; then
     ( umask 077
       bao token create -orphan -policy=bao-guard -period=168h -display-name=bao-guard \
           -field=token > "$CONF/token.new" )
@@ -36,7 +36,7 @@ if [ ! -s "$CONF/token" ]; then
 fi
 
 echo "==> Baseline"
-if [ ! -s "$CONF/baseline.json" ]; then
+if [[ ! -s "$CONF/baseline.json" ]]; then
     python3 -I "$LIB/bao_guard.py" --write-baseline
 else
     echo "kept existing baseline"
