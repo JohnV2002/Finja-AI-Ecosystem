@@ -3,7 +3,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/trust-vm/install-openbao.sh
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.3.0
+# Version: 0.4.0
 # Description: Download, verify (GPG + SHA-256) and install the OpenBao .deb on the trust VM.
 # New in v0.2.0: downloads are HTTPS-only, also after redirects (--proto/--proto-redir =https).
 # Earlier in v0.1.0: Pinned release key fingerprint; refuses to install on any mismatch.

@@ -2,7 +2,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / scripts/install.ps1
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.3.0
+# Version: 0.4.0
 # Description: Install Crypto Contract (engine copy, CLI, skills) and give Kimi the sibling contract skills.
 # New in v0.1.0: Engines selectable; Kimi Desktop gets Crypto, Error and GitHub Contract skills.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.
