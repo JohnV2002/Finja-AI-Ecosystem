@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# ============================================================================
+# Project: J. Apps - AI-Coding Tooling
+# Module: AI-Coding/crypto-contract / infra/docker-vm/japps-images
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 0.4.0
+# Description: Image pins of the deployed projects for Flare's update watch, readable without root
+#   (a narrow sudo rule allows only this script).
+# New in v0.4.0: first version; prints only *IMAGE* keys whose value is an image reference.
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+# ============================================================================
+#
+# Usage: japps-images
+#   -> one line per pin: <project> <KEY> <image[@sha256:digest]>
+# No other key and no value that is not an image reference is ever printed.
+set -euo pipefail
+shopt -s nullglob
+for conf in /etc/japps/projects/*.conf; do
+    project="$(basename "$conf" .conf)"
+    [[ "$project" =~ ^[a-z0-9-]{1,40}$ ]] || continue
+    while IFS='=' read -r key value; do
+        [[ "$key" =~ ^[A-Z0-9_]*IMAGE[A-Z0-9_]*$ ]] || continue
+        value="${value%\"}"; value="${value#\"}"; value="${value%\'}"; value="${value#\'}"
+        [[ "$value" =~ ^[a-z0-9][a-z0-9._/:-]{0,200}(@sha256:[0-9a-f]{64})?$ ]] || continue
+        printf '%s %s %s\n' "$project" "$key" "$value"
+    done < "$conf"
+done
