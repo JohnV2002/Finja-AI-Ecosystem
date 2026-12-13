@@ -7,6 +7,7 @@
 # Description: Docker Engine for the Debian 13 watch and workload VMs, from Docker's signed apt repo.
 # New in v0.2.0: pinned repo key fingerprint, hardened daemon.json, ADMIN_USER not in the docker group,
 #   optional DOCKER_USERNS_REMAP=1 (container root is an unprivileged host user; workload VM).
+#   The key download is HTTPS-only, also after redirects.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.
 # ============================================================================
 #
@@ -25,7 +26,8 @@ KEYRING=/etc/apt/keyrings/docker.asc
 step "Docker apt repository (key fingerprint pinned)"
 install -m 0755 -d /etc/apt/keyrings
 tmp=$(mktemp)
-curl -fsSL https://download.docker.com/linux/debian/gpg -o "$tmp"
+# HTTPS only, also after redirects (the fingerprint check below is the second line of defence).
+curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL https://download.docker.com/linux/debian/gpg -o "$tmp"
 got=$(gpg --show-keys --with-colons "$tmp" | awk -F: '/^fpr:/{print $10; exit}')
 if [ "$got" != "$KEY_FPR" ]; then
     echo "Docker key fingerprint mismatch: $got" >&2

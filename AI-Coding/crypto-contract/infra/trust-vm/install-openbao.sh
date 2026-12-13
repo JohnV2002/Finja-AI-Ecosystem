@@ -5,7 +5,8 @@
 # Author: J. Apps (JohnV2002 / Sodakiller1)
 # Version: 0.2.0
 # Description: Download, verify (GPG + SHA-256) and install the OpenBao .deb on the trust VM.
-# New in v0.1.0: Pinned release key fingerprint; refuses to install on any mismatch.
+# New in v0.2.0: downloads are HTTPS-only, also after redirects (--proto/--proto-redir =https).
+# Earlier in v0.1.0: Pinned release key fingerprint; refuses to install on any mismatch.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.
 # ============================================================================
 #
@@ -25,16 +26,16 @@ cd "$work"
 export GNUPGHOME="$work/gnupg"
 mkdir -m 700 "$GNUPGHOME"
 
-curl -fsSLO "$KEY_URL"
+curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSLO "$KEY_URL"
 gpg --batch --quiet --import openbao-gpg-pub-20240618.asc
 if ! gpg --batch --with-colons --fingerprint | grep -q "^fpr:::::::::${BAO_KEY_FPR}:"; then
     echo "ABORT: OpenBao key fingerprint does not match the pinned value" >&2
     exit 1
 fi
 
-curl -fsSLO "$REL/checksums.txt"
-curl -fsSLO "$REL/checksums.txt.gpgsig"
-curl -fsSLO "$REL/$DEB"
+curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSLO "$REL/checksums.txt"
+curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSLO "$REL/checksums.txt.gpgsig"
+curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSLO "$REL/$DEB"
 gpg --batch --verify checksums.txt.gpgsig checksums.txt
 grep " ${DEB}\$" checksums.txt | sha256sum -c -
 
