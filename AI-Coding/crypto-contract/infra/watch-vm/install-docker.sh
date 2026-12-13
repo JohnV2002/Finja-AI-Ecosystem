@@ -4,14 +4,16 @@
 # Module: AI-Coding/crypto-contract / infra/watch-vm/install-docker.sh
 # Author: J. Apps (JohnV2002 / Sodakiller1)
 # Version: 0.2.0
-# Description: Docker Engine for the Debian 13 watch VM, installed from Docker's signed apt repo.
-# New in v0.2.0: pinned repo key fingerprint, hardened daemon.json, ADMIN_USER not in the docker group.
+# Description: Docker Engine for the Debian 13 watch and workload VMs, from Docker's signed apt repo.
+# New in v0.2.0: pinned repo key fingerprint, hardened daemon.json, ADMIN_USER not in the docker group,
+#   optional DOCKER_USERNS_REMAP=1 (container root is an unprivileged host user; workload VM).
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.
 # ============================================================================
 #
 # Run as root on the VM after harden.sh:
 #   ssh watch-vm 'sudo DOCKER_ADDRESS_POOL=<private /16 for container networks> bash -s' < install-docker.sh
-# DOCKER_ADDRESS_POOL is optional; set it when Docker's default ranges collide with the LAN. Idempotent.
+# DOCKER_ADDRESS_POOL is optional; set it when Docker's default ranges collide with the LAN.
+# DOCKER_USERNS_REMAP=1 maps container root to the unprivileged dockremap user. Idempotent.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 step() { printf '\n==> %s\n' "$*"; }
@@ -50,6 +52,9 @@ mkdir -p /etc/docker
 pools=""
 if [ -n "${DOCKER_ADDRESS_POOL:-}" ]; then
     pools=$(printf ',\n  "default-address-pools": [ { "base": "%s", "size": 24 } ]' "$DOCKER_ADDRESS_POOL")
+fi
+if [ "${DOCKER_USERNS_REMAP:-0}" = "1" ]; then
+    pools="${pools}$(printf ',\n  "userns-remap": "default"')"
 fi
 cat > /etc/docker/daemon.json <<EOF
 {
