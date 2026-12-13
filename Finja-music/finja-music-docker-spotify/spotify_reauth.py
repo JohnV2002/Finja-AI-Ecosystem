@@ -3,7 +3,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-music-docker-spotify / spotify_reauth.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.3.1
+Version: 1.4.0
 Description: Renews the Spotify refresh token once you log in in your own browser. Since July
     2026 Spotify ends refresh tokens 6 months after the login (the app then logs FINJA-408).
 New in 1.3.1: Writes hidden files (Windows refused open("w") on the hidden private/.env)

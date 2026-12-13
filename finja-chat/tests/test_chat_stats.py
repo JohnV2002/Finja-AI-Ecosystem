@@ -2,7 +2,7 @@
 Project: Finja Chat System
 Module: tests / test_chat_stats.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 2.5.0
+Version: 2.6.0
 Description: Unit tests for the queue statistics: unittest classes without web frameworks,
     so Flare's offline sandbox (unittest discovery) can run them next to chat_stats.py.
 New in v2.5.0: First version.

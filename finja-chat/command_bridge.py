@@ -5,7 +5,7 @@
 #
 #   Project: Finja - Twitch Interactivity Suite
 #   Author: J. Apps (JohnV2002 / Sodakiller1)
-#   Version: 2.5.0
+#   Version: 2.6.0
 #   Description: HTTP bridge between Twitch bot and VPet Desktop Pet plugin.
 #
 #   ✨ New in 2.5.0:

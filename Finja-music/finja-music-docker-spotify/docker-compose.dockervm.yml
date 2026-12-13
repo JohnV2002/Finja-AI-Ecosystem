@@ -1,0 +1,34 @@
+# =====================================================================
+#  Project: Finja Musik Docker Spotify - Docker Compose (workload VM override)
+#  Module: finja-music-docker-spotify
+#  Author: J. Apps (JohnV2002 / Sodakiller1)
+#  Version: 1.4.0
+#  Description: Overrides for the hardened workload VM.
+#
+#  ✨ New in 1.4.0 (workload VM):
+#    • Spotify keys, ANALYTICS_* and the probe token come from OpenBao at
+#      start (japps-secrets writes them to /run, RAM only); no private/.env
+#    • The Flare/Finja network is gone; the port is bound to loopback and
+#      to the address in MUSIC_BIND_IP (set by the host, never committed)
+#    • Read-only root filesystem; only the data folders are writable
+#    • A new Spotify refresh token goes into OpenBao, not into a file
+#
+#  Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+# =====================================================================
+
+services:
+  finja-musik-api:
+    env_file: !override
+      - /run/japps/finja-musik-api/.env
+    ports: !override
+      - "127.0.0.1:8022:8022"
+      - "${MUSIC_BIND_IP:?set MUSIC_BIND_IP}:8022:8022"
+    user: "1000:1000"
+    networks: !override
+      - default
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=32m
+
+networks: !override
+  default: {}

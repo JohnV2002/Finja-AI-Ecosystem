@@ -1,10 +1,14 @@
-# 🌦️ Finja Weather API v1.1.0
+# 🌦️ Finja Weather API v1.2.0
 
 A stateless weather microservice built for the **Finja AI Ecosystem**. It fetches normalized weather data for a given set of coordinates via a pluggable provider abstraction.
 
 **Important:** This module handles **no user data and stores no user consent**. User location mapping and consent logic lives entirely on the Finja side. This microservice purely translates `(latitude, longitude)` into structured weather intelligence.
 
 ---
+
+## 🆕 Changes (v1.2.0)
+
+- **Hardened host override:** `docker-compose.dockervm.yml` layers the hardened workload host on top of `docker-compose.yml`: settings come from a file the host renders from OpenBao into RAM (`/run/japps/<project>/.env`), the root filesystem is read-only and the LAN bind address is host configuration, never committed.
 
 ## 🆕 Changes (v1.1.0)
 

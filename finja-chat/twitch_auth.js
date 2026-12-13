@@ -2,7 +2,7 @@
  * Project: Finja - Twitch Interactivity Suite
  * Module: finja-chat / twitch_auth.js
  * Author: J. Apps (JohnV2002 / Sodakiller1)
- * Version: 2.5.0
+ * Version: 2.6.0
  * Description: Twitch Device Code OAuth, validation, and token rotation.
  * New in v2.4.1:
  *   - Keeps OAuth access and refresh tokens in page memory only.

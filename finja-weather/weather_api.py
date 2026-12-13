@@ -6,7 +6,7 @@
   Project: Finja - Twitch Interactivity Suite
   Module:  finja-weather / weather_api
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.1.0
+  Version: 1.2.0
 
 ----------------------------------------------------------------------
 
@@ -100,7 +100,7 @@ def _report_analytics_problem(problem: dict[str, Any]) -> None:
 
 
 _analytics_config, _analytics_problem = AnalyticsConfig.from_environment(Path(__file__).resolve().parent,
-                                                                        version="1.1.0")
+                                                                        version="1.2.0")
 analytics = AnalyticsSender(_analytics_config, root=Path(__file__).resolve().parent,
                             on_failure=_report_analytics_problem)
 

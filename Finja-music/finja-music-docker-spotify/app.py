@@ -7,7 +7,7 @@
   Project: Finja - Twitch Interactivity Suite
   Module: finja-music-docker-spotify
   Author: J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.3.1
+  Version: 1.4.0
   Description: Core logic for Spotify integration, knowledge base
                lookups, and reaction generation.
 
@@ -107,7 +107,7 @@ def _report_analytics_problem(problem: dict) -> None:
     log(f"{error.code} {error} context={error.context}")
 
 
-_analytics_config, _analytics_problem = AnalyticsConfig.from_environment(SCRIPT_DIR, version="1.3.1")
+_analytics_config, _analytics_problem = AnalyticsConfig.from_environment(SCRIPT_DIR, version="1.4.0")
 analytics = AnalyticsSender(_analytics_config, root=SCRIPT_DIR, on_failure=_report_analytics_problem)
 _last_reported: Dict[str, float] = {}
 
