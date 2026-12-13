@@ -3,7 +3,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/watch-vm/install-docker.sh
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.2.0
+# Version: 0.3.0
 # Description: Docker Engine for the Debian 13 watch and workload VMs, from Docker's signed apt repo.
 # New in v0.2.0: pinned repo key fingerprint, hardened daemon.json, ADMIN_USER not in the docker group,
 #   optional DOCKER_USERNS_REMAP=1 (container root is an unprivileged host user; workload VM).

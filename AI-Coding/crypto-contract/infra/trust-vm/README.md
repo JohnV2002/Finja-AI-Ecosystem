@@ -1,6 +1,6 @@
 # Trust VM v0.2.0 — OpenBao host
 
-**Project:** J. Apps - AI-Coding Tooling · **Module:** crypto-contract/infra/trust-vm · **Version:** 0.2.0
+**Project:** J. Apps - AI-Coding Tooling · **Module:** crypto-contract/infra/trust-vm · **Version:** 0.3.0
 
 Small Debian 13 VM (2 vCPU, 2 GB RAM, 20 GB disk on an encrypted dataset)
 that runs only OpenBao. Addresses and user names are passed at run time and
@@ -23,6 +23,7 @@ never committed.
 | 11 | `wireguard.sh` — point-to-point tunnel with PSK; the trust VM dials out (no inbound port at home, keepalive 25 s). Trust side: only the hub may reach TCP 8200 on `wg0`. Hub side: every new connection arriving from the tunnel is dropped (INPUT and FORWARD). Keys never leave their host; the PSK is piped host to host | agent |
 | 12 | `setup-pki.sh` — root CA (`pki/`, 10 y) and intermediate (`pki_int/`, 5 y), ECDSA P-384, keys generated inside OpenBao. Role `trust-server` for OpenBao itself, role `service` (`*.japps.internal`, max 30 d) for phase 3. Server cert 90 d with all LAN/tunnel SANs, renewed weekly by `bao-cert-renew.timer` with a token that can only issue that cert; reload does not seal | agent |
 | 13 | Remove `/etc/sudoers.d/90-setup` | agent |
+| 14 | `setup-bao-guard.sh` + `policies/bao-guard.hcl` — daily read-only guard as user timer, own orphan periodic token, reviewed baseline (no sudo needed) | agent |
 
 Clients trust the root CA (`/etc/openbao/ca.crt` on the VM, `pki/ca/pem` from the
 API). Windows Schannel clients report "revocation status unknown" because the CRL
@@ -36,6 +37,26 @@ Run a script from the admin PC:
 ```bash
 tr -d '\r' < harden.sh | ssh trust-vm 'sudo LAN_CIDR=<lan>/24 ADMIN_USER=<user> bash -s'
 ```
+
+## Guard (`bao_guard.py`)
+
+Runs daily as `bao-guard.timer` (user unit) and only reads metadata: its token
+gets 403 on every secret, transit and AppRole credential path. Exit 0 = ok,
+1 = findings, 2 = unchecked (a check could not run; never reported as ok).
+Summary in `~/.local/state/bao-guard/last.json`, details in the user journal.
+
+| Rule | Checks |
+|------|--------|
+| `BG-ISOLATION` | every `project-*` policy reads exactly `secret/data/projects/<name>`, nothing else, no wildcards, no write |
+| `BG-PRIVILEGED` | no other policy (except `admin`) gets sudo, sys/ write, auth/identity write, transit key import/restore or wildcards on sensitive mounts |
+| `BG-APPROLE` | role policies are exactly the project's policy, SecretID and token CIDR-bound, token TTL ≤ 1 h; roles added/removed |
+| `BG-VERSION`, `BG-AUTH`, `BG-MOUNTS`, `BG-AUDIT`, `BG-RAFT`, `BG-POLICY` | drift against the reviewed baseline (server version, auth/secret/audit mounts, raft peers, policy texts) |
+| `BG-ACME`, `BG-LISTENER`, `BG-UNAUTH`, `BG-SEAL` | ACME off, every listener with TLS, unauthenticated root/rekey endpoints disabled, unsealed active node |
+| `BG-ADVISORY` | GitHub security advisories of OpenBao matched against the running version; plugin advisories only when the plugin is mounted |
+
+After a deliberate change (upgrade, new project) review it and run
+`~/.local/lib/bao-guard/bao_guard.py --write-baseline`; it refuses while a
+high finding is open. Reporting to Flare (counts only) follows with the Flare feed.
 
 ## Unseal after every reboot
 

@@ -3,7 +3,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/docker-vm/setup-project-secrets.sh
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.2.0
+# Version: 0.3.0
 # Description: One OpenBao identity per project on the workload VM: AppRole that may read only
 #   secret/projects/<project>, usable only from the workload VM's address.
 # New in v0.2.0: first version (Security Era phase 3b).
