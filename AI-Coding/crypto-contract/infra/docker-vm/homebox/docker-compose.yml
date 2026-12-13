@@ -1,0 +1,34 @@
+# ============================================================================
+# Project: J. Apps - AI-Coding Tooling
+# Module: AI-Coding/crypto-contract / infra/docker-vm/homebox/docker-compose.yml
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 0.2.0
+# Description: Homebox (home inventory) on the workload VM, image pinned by digest, no registration.
+# New in v0.2.0: first version (Security Era phase 3b); port bound to HOMEBOX_BIND (host config).
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+# ============================================================================
+services:
+  homebox:
+    image: ghcr.io/sysadminsmedia/homebox@sha256:cd5ab1669c37625b55be7758bd54dc2d2d6146db61c510322d0378312783a9b7  # v0.21.0
+    container_name: homebox
+    environment:
+      HBOX_MODE: production
+      HBOX_OPTIONS_ALLOW_ANALYTICS: "false"
+      HBOX_OPTIONS_ALLOW_REGISTRATION: "false"
+      HBOX_STORAGE_CONN_STRING: file:///?no_tmp_dir=true
+      HBOX_STORAGE_PREFIX_PATH: data
+      HBOX_DATABASE_SQLITE_PATH: /data/homebox.db?_pragma=busy_timeout=2000&_pragma=journal_mode=WAL&_fk=1&_time_format=sqlite
+    ports:
+      - "${HOMEBOX_BIND:-127.0.0.1}:3100:7745"
+    volumes:
+      - ${HOMEBOX_DATA:?set the data folder}:/data
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
+    restart: unless-stopped

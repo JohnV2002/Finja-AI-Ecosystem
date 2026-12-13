@@ -21,8 +21,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Added 3.9 as requested
-        python-version: ["3.9", "3.10", "3.11"]
+        # 3.9 dropped 2026-12: end of life, no longer on the Ubuntu 26.04 runners
+        python-version: ["3.10", "3.11"]
 
     steps:
       - name: Check out code

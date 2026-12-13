@@ -1,0 +1,51 @@
+# Project: J. Apps - AI-Coding Tooling
+# Module: AI-Coding/crypto-contract / infra/watch-vm/relay/docker-compose.analytics-relay.yml
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 0.2.0
+# Description: Runs on the OLD Docker host after the Analytics Collector moved to the watch VM.
+#   Takes over the collector's old addresses (loopback/LAN port, network alias, fixed ingest IP)
+#   and forwards bytes to the watch VM. Remove it once every sender points at the watch VM.
+# New in v0.2.0: first version. All addresses come from .env next to this file.
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+
+name: analytics-relay
+services:
+  analytics-relay:
+    image: ${RELAY_BASE_IMAGE:?set a digest-pinned Python image}
+    container_name: analytics-relay
+    command: ["python", "-I", "/relay/relay.py"]
+    restart: unless-stopped
+    environment:
+      RELAY_TARGET_HOST: ${RELAY_TARGET_HOST:?set the watch VM address}
+      RELAY_TARGET_PORT: ${RELAY_TARGET_PORT:-8081}
+    volumes:
+      - ./relay.py:/relay/relay.py:ro
+    ports:
+      - "127.0.0.1:8081:8080"
+      - "${OLD_LAN_IP:?set the old host LAN address}:8081:8080"
+    networks:
+      default: {}
+      flare-finja-private:
+        aliases:
+          - analytics-collector
+      analytics-ingest:
+        ipv4_address: ${OLD_INGEST_IP:?set the old fixed ingest address}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    user: "65534:65534"
+    pids_limit: 32
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,socket; socket.create_connection((os.environ['RELAY_TARGET_HOST'], int(os.environ['RELAY_TARGET_PORT'])), 3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+networks:
+  flare-finja-private:
+    external: true
+    name: flare-finja-private
+  analytics-ingest:
+    external: true
+    name: analytics-ingest

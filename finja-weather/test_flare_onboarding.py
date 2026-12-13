@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-weather / test_flare_onboarding.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.1.0
+Version: 1.2.0
 Description: The owner-only probe, structured error reports and which failures reach Flare
     (our own bugs, a missing key as a person's task) or stay in the log (provider outages).
     Lives next to the code (not in tests/) because it needs pytest and FastAPI.
@@ -43,7 +43,7 @@ def reported(monkeypatch: pytest.MonkeyPatch) -> list:
 def _sender() -> AnalyticsSender:
     config, problem = AnalyticsConfig.from_environment(
         ROOT, {"ANALYTICS_ENABLED": "true", "ANALYTICS_ENDPOINT": "http://192.0.2.10:8080",
-               "ANALYTICS_TOKEN": "ingest-token"}, version="1.1.0")
+               "ANALYTICS_TOKEN": "ingest-token"}, version="1.2.0")
     assert problem is None and config.project_id == "finja-weather"
     return AnalyticsSender(config, root=ROOT, transport=MagicMock(return_value=202), sampler=MagicMock())
 

@@ -1,0 +1,33 @@
+# Project: Finja Chat System
+# Module: container / docker-compose.dockervm.yml
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 2.6.0
+# Description: Overrides for the hardened workload VM.
+# New in v2.6.0 (workload VM): the song server's ANALYTICS_* and probe token come from OpenBao at
+#   start (japps-secrets writes them to /run, RAM only) instead of the compose .env; the
+#   Flare/Finja network is gone; ports bind to loopback and to FINJA_CHAT_BIND, which the host
+#   sets together with FINJA_CHAT_ALLOWED_ORIGINS and the pinned base image (never committed).
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+
+services:
+  songs:
+    env_file: !override
+      - /run/japps/finja-chat/.env
+    environment: !override
+      FINJA_CHAT_ALLOWED_ORIGINS: ${FINJA_CHAT_ALLOWED_ORIGINS:?set FINJA_CHAT_ALLOWED_ORIGINS}
+    ports: !override
+      - "127.0.0.1:8099:8099"
+      - "${FINJA_CHAT_BIND:?set FINJA_CHAT_BIND}:8099:8099"
+    networks: !override
+      - default
+  bridge:
+    ports: !override
+      - "127.0.0.1:8091:8091"
+      - "${FINJA_CHAT_BIND:?set FINJA_CHAT_BIND}:8091:8091"
+  static:
+    ports: !override
+      - "127.0.0.1:8088:8088"
+      - "${FINJA_CHAT_BIND:?set FINJA_CHAT_BIND}:8088:8088"
+
+networks: !override
+  default: {}

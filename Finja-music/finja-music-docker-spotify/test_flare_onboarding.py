@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-music-docker-spotify / test_flare_onboarding.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.3.1
+Version: 1.4.0
 Description: Spotify login expiry (FINJA-408), rate limits, the owner-only probe, structured
     failure reports and the re-login helper behave as expected. Lives next to the code (not in
     tests/) because it needs pytest and FastAPI, which Flare's unittest sandbox does not have.
@@ -177,7 +177,7 @@ def test_an_unexpected_request_failure_is_reported(client, reported, monkeypatch
 def _sender() -> AnalyticsSender:
     config, problem = AnalyticsConfig.from_environment(
         ROOT, {"ANALYTICS_ENABLED": "true", "ANALYTICS_ENDPOINT": "http://192.0.2.10:8080",
-               "ANALYTICS_TOKEN": "ingest-token"}, version="1.3.1")
+               "ANALYTICS_TOKEN": "ingest-token"}, version="1.4.0")
     assert problem is None and config.project_id == "finja-music-docker-spotify"
     return AnalyticsSender(config, root=ROOT, transport=MagicMock(return_value=202), sampler=MagicMock())
 

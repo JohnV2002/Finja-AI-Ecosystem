@@ -6,7 +6,7 @@
   Project: Finja AI Ecosystem
   Module:  finja-chat / core/exceptions.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 2.5.0
+  Version: 2.6.0
   Description:
     Structured runtime errors owned and used by the Finja Chat module.
 

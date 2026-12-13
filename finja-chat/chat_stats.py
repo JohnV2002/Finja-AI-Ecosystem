@@ -2,7 +2,7 @@
 Project: Finja Chat System
 Module: finja-chat / chat_stats.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 2.5.0
+Version: 2.6.0
 Description: Small song-request statistics behind the owner-only diagnostics probe.
 New in v2.5.0: average_wait_seconds carries a real, harmless bug on purpose (an empty
     queue divides by zero) so Flare's onboarding of Finja Chat has something to repair.

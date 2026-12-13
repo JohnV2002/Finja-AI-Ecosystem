@@ -1,12 +1,15 @@
-# 🎵 Finja Music System (Docker) v1.3.1
+# 🎵 Finja Music System (Docker) v1.4.0
 *Intelligent Spotify tracking, reaction generation & knowledge base for streamers. 💙*
 
-[![Version](https://img.shields.io/badge/version-1.3.1-blue.svg)](https://github.com/JohnV2002/finja-music-docker-spotify)
+[![Version](https://img.shields.io/badge/version-1.4.0-blue.svg)](https://github.com/JohnV2002/finja-music-docker-spotify)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](../../LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11-yellow.svg)](https://www.python.org/)
 [![Docker](https://img.shields.io/badge/docker-ready-blue.svg)](https://www.docker.com/)
 
-> **✨ New in v1.3.1:**
+> **✨ New in v1.4.0:**
+> - **Hardened host override:** `docker-compose.dockervm.yml` layers the hardened workload host on top of `docker-compose.yml`: settings come from a file the host renders from OpenBao into RAM (`/run/japps/<project>/.env`), the root filesystem is read-only and the LAN bind address is host configuration, never committed. The container runs as an unprivileged user.
+>
+> **Changelog v1.3.1:**
 > - **Fix:** `spotify_reauth.py` can write a hidden `private/.env` on Windows (it stopped with `PermissionError` before) and keeps a granted token in a fallback file if a target cannot be written.
 >
 > **Changelog v1.3.0:**
