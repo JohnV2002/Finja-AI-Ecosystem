@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# ============================================================================
+# Project: J. Apps - AI-Coding Tooling
+# Module: AI-Coding/crypto-contract / infra/docker-vm/japps-status
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 0.2.0
+# Description: Read-only container status of one compose project, so health hooks run without
+#   docker group membership (a narrow sudo rule allows only this script).
+# New in v0.2.0: first version (Security Era phase 3b).
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+# ============================================================================
+#
+# Usage: japps-status <project>
+#   -> one line per container: <name> <state> <health|none> <started-unix>
+set -euo pipefail
+PROJECT="${1:?usage: japps-status <project>}"
+case "$PROJECT" in *[!a-z0-9-]*) echo "invalid project name" >&2; exit 2 ;; esac
+docker ps -a --filter "label=com.docker.compose.project=${PROJECT}" --format '{{.ID}}' \
+  | while read -r id; do
+        docker inspect -f '{{.Name}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} {{.State.StartedAt}}' "$id" \
+          | while read -r name state health started; do
+                printf '%s %s %s %s\n' "${name#/}" "$state" "$health" "$(date -d "$started" +%s)"
+            done
+    done

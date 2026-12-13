@@ -5,7 +5,7 @@
 #   Project: Finja - Twitch Interactivity Suite
 #   Module:  finja-weather
 #   Author:  J. Apps (JohnV2002 / Sodakiller1)
-#   Version: 1.1.0
+#   Version: 1.2.0
 #
 #   New in v1.1.0: ships core/ (structured errors), the Analytics Contract
 #   sender, its contract file and weather_stats.py.

@@ -1,0 +1,27 @@
+# Project: J. Apps - AI-Coding Tooling
+# Module: AI-Coding/crypto-contract / infra/docker-vm/japps-project@.service
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 0.2.0
+# Description: Starts one compose project on the workload VM with secrets fetched from OpenBao
+#   into /run at start. /etc/japps/projects/<project>.conf sets DIR and COMPOSE_FILES.
+# New in v0.2.0: first version (Security Era phase 3b).
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+[Unit]
+Description=J. Apps project %i (secrets from OpenBao)
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=/etc/japps/projects/%i.conf
+ExecStartPre=/usr/local/sbin/japps-secrets %i
+ExecStart=/bin/sh -c 'cd "$DIR" && exec docker compose -p %i $COMPOSE_FILES up -d --build --remove-orphans'
+ExecStop=/bin/sh -c 'cd "$DIR" && exec docker compose -p %i $COMPOSE_FILES stop'
+Restart=on-failure
+RestartSec=60
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

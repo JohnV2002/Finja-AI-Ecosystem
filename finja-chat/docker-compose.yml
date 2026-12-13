@@ -1,7 +1,7 @@
 # Project: Finja Chat System
 # Module: container / docker-compose.yml
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 2.5.0
+# Version: 2.6.0
 # Description: Overlay pages (8088), VPet bridge (8091) and song-request server (8099) from one image.
 # New in v2.5.0: First compose file; ports bind to FINJA_CHAT_BIND (loopback unless the host's
 #   private LAN address is set), the song server reports to the Analytics Collector when enabled.
@@ -25,7 +25,7 @@ services:
       context: .
       args:
         BASE_IMAGE: ${FINJA_CHAT_PYTHON_BASE_IMAGE:?set a digest-pinned Python base image}
-    image: finja-chat:2.5.0
+    image: finja-chat:2.6.0
     container_name: finja-chat-songs
     command: ["python", "spotify_request_server_env.py"]
     # Spotify credentials only; the token cache lives on the volume.
@@ -55,7 +55,7 @@ services:
 
   bridge:
     <<: *hardening
-    image: finja-chat:2.5.0
+    image: finja-chat:2.6.0
     container_name: finja-chat-bridge
     command: ["python", "command_bridge.py"]
     depends_on:
@@ -66,7 +66,7 @@ services:
 
   static:
     <<: *hardening
-    image: finja-chat:2.5.0
+    image: finja-chat:2.6.0
     container_name: finja-chat-static
     command: ["python", "-m", "http.server", "8088", "--directory", "/srv/static", "--bind", "0.0.0.0"]
     depends_on:

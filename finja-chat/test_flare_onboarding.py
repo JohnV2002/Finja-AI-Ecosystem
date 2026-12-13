@@ -2,7 +2,7 @@
 Project: Finja Chat System
 Module: finja-chat / test_flare_onboarding.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 2.5.0
+Version: 2.6.0
 Description: The song server starts without Spotify credentials, reports unexpected failures
     with structured codes, and its owner-only probe and analytics behave as Flare expects.
 New in v2.5.0: First version.

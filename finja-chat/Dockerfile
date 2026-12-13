@@ -1,7 +1,7 @@
 # Project: Finja Chat System
 # Module: container / Dockerfile
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 2.5.0
+# Version: 2.6.0
 # Description: One non-root image for the overlay pages, the song-request server and the VPet bridge.
 # New in v2.5.0: First container image (base image is a required digest-pinned build argument).
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.

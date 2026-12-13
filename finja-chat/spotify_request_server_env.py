@@ -6,7 +6,7 @@
 
   Project: Finja - Twitch Interactivity Suite
   Author: J. Apps (JohnV2002 / Sodakiller1)
-  Version: 2.5.0
+  Version: 2.6.0
   Description: Robust moderated Song Request server for Spotify + Finja replies.
 
   ✨ New in 2.5.0:
@@ -153,7 +153,7 @@ def _report_analytics_problem(problem: Dict[str, Any]) -> None:
     LOGGER.warning("%s %s context=%s", error.code, error, error.context)
 
 
-_analytics_config, _analytics_problem = AnalyticsConfig.from_environment(PROJECT_ROOT, version="2.5.0")
+_analytics_config, _analytics_problem = AnalyticsConfig.from_environment(PROJECT_ROOT, version="2.6.0")
 analytics = AnalyticsSender(_analytics_config, root=PROJECT_ROOT, on_failure=_report_analytics_problem)
 
 
@@ -913,7 +913,7 @@ if __name__ == "__main__":
     import uvicorn
 
     print("=" * 70)
-    print("  Finja Song Request Server v2.5.0")
+    print("  Finja Song Request Server v2.6.0")
     print("=" * 70)
     print(f"  Moderated: {MODERATED}")
     print(f"  Cooldown: {COOLDOWN_SECS}s")
