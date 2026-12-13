@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-weather / core / exceptions.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.1.0
+Version: 1.2.0
 Description: Structured FINJA errors of the weather service (module finja-weather).
 New in v1.1.0: First version: FINJA-108 not configured, FINJA-535 provider failure (logged only),
     FINJA-536 unexpected request, FINJA-537 diagnostics probe, shared FINJA-512.

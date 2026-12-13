@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  jcrypto / keys.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.1.0
+  Version: 0.2.0
   Description: Key-encryption-key sources for envelope encryption.
 
   New in v0.1.0:

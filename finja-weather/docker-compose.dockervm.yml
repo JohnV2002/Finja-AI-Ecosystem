@@ -1,0 +1,38 @@
+# ======================================================================
+#          Finja Weather API – Docker Compose (workload VM override)
+# ======================================================================
+#
+#   Project: Finja - Twitch Interactivity Suite
+#   Module:  finja-weather
+#   Author:  J. Apps (JohnV2002 / Sodakiller1)
+#   Version: 1.2.0
+#
+#   New in v1.2.0 (workload VM): settings come from OpenBao at start
+#   (japps-secrets writes them to /run, RAM only), no private/.env on
+#   disk; the Flare/Finja network is gone; the port is bound to the
+#   address in WEATHER_BIND_IP (set by the host, never committed).
+#
+#   Copyright (c) 2026 J. Apps – Licensed under the MIT License.
+# ======================================================================
+
+services:
+  weather:
+    env_file: !override
+      - /run/japps/finja-weather/.env
+    ports: !override
+      - "127.0.0.1:8095:80"
+      - "${WEATHER_BIND_IP:?set WEATHER_BIND_IP}:8095:80"
+    networks: !override
+      - default
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 128m
+
+networks: !override
+  default: {}

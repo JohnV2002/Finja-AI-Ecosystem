@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-weather / tests / test_weather_stats.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.1.0
+Version: 1.2.0
 Description: Unit tests for the weather statistics: plain unittest classes without heavy imports,
     so Flare's offline sandbox (unittest discovery) can run them next to weather_stats.py.
 New in v1.1.0: First version.

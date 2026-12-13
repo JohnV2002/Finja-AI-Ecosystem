@@ -2,7 +2,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/trust-vm/policies/admin.hcl
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.1.0
+# Version: 0.2.0
 # Description: Day-to-day admin policy for the trust VM; replaces the root token.
 # New in v0.1.0: Manage mounts, auth, policies, secrets, transit, PKI; audit devices read-only.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.
