@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  crypto_contract / install_skills.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.2.0
+  Version: 0.3.0
   Description: Install Crypto Contract skills and always-active agent rules.
 
   New in v0.1.0:

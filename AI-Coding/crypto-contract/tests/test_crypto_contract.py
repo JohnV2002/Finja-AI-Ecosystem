@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  tests / test_crypto_contract.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.2.0
+  Version: 0.3.0
   Description: Scanner, secrets audit, contract and CLI tests.
 
   New in v0.1.0:

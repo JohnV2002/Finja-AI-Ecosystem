@@ -3,7 +3,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/watch-vm/setup-tls.sh
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.2.0
+# Version: 0.3.0
 # Description: TLS server certificate for the watch VM from the J. Apps PKI, renewed weekly.
 # New in v0.2.0: PKI role limited to one name, renew-only token, weekly timer on the watch VM.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.

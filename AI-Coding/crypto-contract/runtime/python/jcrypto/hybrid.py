@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  jcrypto / hybrid.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.2.0
+  Version: 0.3.0
   Description: Post-quantum hybrid public-key sealing (X25519 + ML-KEM-768).
 
   New in v0.1.0:
