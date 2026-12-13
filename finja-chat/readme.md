@@ -1,11 +1,14 @@
-# 💬 Finja Chat System — v2.5.0
+# 💬 Finja Chat System — v2.6.0
 *OBS Chat Overlay + Bot Panel + Song Requests — cute, fast, Gen-Z approved. 💙*
 
-[![Version](https://img.shields.io/badge/version-2.5.0-blue.svg)](https://github.com/JohnV2002/Finja-AI-Ecosystem/tree/main/finja-chat)
+[![Version](https://img.shields.io/badge/version-2.6.0-blue.svg)](https://github.com/JohnV2002/Finja-AI-Ecosystem/tree/main/finja-chat)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](../LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10+-yellow.svg)](https://www.python.org/)
 
-> **✨ New in v2.5.0:**
+> **✨ New in v2.6.0:**
+> - **Hardened host override:** `docker-compose.dockervm.yml` layers the hardened workload host on top of `docker-compose.yml`: settings come from a file the host renders from OpenBao into RAM (`/run/japps/<project>/.env`), the root filesystem is read-only and the LAN bind address is host configuration, never committed.
+>
+> **Changelog v2.5.0:**
 > - **Docker:** one image, three services (overlay pages 8088, VPet bridge 8091,
 >   song requests 8099) via `docker compose up -d --build`; the panel has two new
 >   fields for the song server and VPet bridge address (empty = local as before)

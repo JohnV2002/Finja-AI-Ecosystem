@@ -3,14 +3,20 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/trust-vm/harden.sh
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.1.0
-# Description: Baseline hardening for the Debian 13 trust VM (OpenBao host).
-# New in v0.1.0: SSH key-only + PQ-first KEX, ufw LAN-only, no swap, sysctl, unattended security updates.
+# Version: 0.2.0
+# Description: Baseline hardening for the J. Apps VMs (Debian 13 trust/watch/docker, Ubuntu 24.04 Minecraft).
+# New in v0.2.0: optional SWAP_MODE=zram (RAM-only swap); KEX list filtered to what this OpenSSH supports
+#   (a rejected config is removed again); optional PUBLIC_PORTS opened in the same ufw run; disk swap units masked.
+# Earlier in v0.1.0: SSH key-only + PQ-first KEX, ufw LAN-only, no swap, sysctl, unattended security updates.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.
 # ============================================================================
 #
 # Run as root on the VM, values come from the environment (never committed):
 #   ssh trust-vm 'sudo LAN_CIDR=<lan>/24 ADMIN_USER=<user> bash -s' < harden.sh
+# Optional SWAP_MODE=zram (watch VM): compressed swap in RAM only, so nothing is
+# paged to disk but small Docker hosts survive memory spikes. Default: off.
+# Optional PUBLIC_PORTS="25565/tcp 19132/udp": services meant for everyone, opened
+# before ufw is enabled so there is no outage window. Default: none.
 # Idempotent: safe to run again after changes.
 set -euo pipefail
 
@@ -31,6 +37,17 @@ for dev in $(swapon --show=NAME --noheadings); do
     wipefs -q -a "$dev"   # no signature left, so nothing can re-enable it (also not gpt-auto)
 done
 sed -i -E 's|^([^#][^ \t]+[ \t]+none[ \t]+swap[ \t].*)$|# trust-vm: swap disabled # \1|' /etc/fstab
+# gpt-auto still creates a swap unit from the partition TYPE after wipefs; mask it so boot is not "degraded".
+# Only units of swap that is NOT active (zram appears under several alias names, e.g. by-diskseq).
+for unit in $(systemctl list-units --type=swap --all --plain --no-legend | awk '$3 != "active" {print $1}'); do
+    systemctl mask "$unit" >/dev/null
+done
+if [ "${SWAP_MODE:-off}" = "zram" ]; then
+    step "zram swap (RAM only, never on disk)"
+    apt-get -y -q install zram-tools
+    printf 'ALGO=zstd\nPERCENT=50\nPRIORITY=100\n' > /etc/default/zramswap
+    systemctl restart zramswap
+fi
 
 step "SSH: key only, one user, PQ-first key exchange"
 cat > /etc/ssh/sshd_config.d/10-trust-hardening.conf <<EOF
@@ -49,17 +66,29 @@ AllowAgentForwarding no
 AllowTcpForwarding local
 PermitTunnel no
 HostKey /etc/ssh/ssh_host_ed25519_key
-# Hybrid PQ first; curve25519 stays until every admin client speaks ML-KEM/sntrup.
-KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org
 EOF
-sshd -t
+# Hybrid PQ first; curve25519 stays until every admin client speaks ML-KEM/sntrup.
+# Only algorithms this OpenSSH knows: an unknown name makes sshd refuse to start (Ubuntu 24.04 has no ML-KEM).
+KEX=""
+for alg in mlkem768x25519-sha256 sntrup761x25519-sha512 sntrup761x25519-sha512@openssh.com curve25519-sha256 curve25519-sha256@libssh.org; do
+    ssh -Q kex | grep -qx "$alg" && KEX="${KEX:+$KEX,}$alg"
+done
+printf 'KexAlgorithms %s\n' "$KEX" >> /etc/ssh/sshd_config.d/10-trust-hardening.conf
+if ! sshd -t; then
+    rm -f /etc/ssh/sshd_config.d/10-trust-hardening.conf   # never leave a config that blocks the next sshd start
+    echo "sshd rejected the hardening config; removed it, SSH unchanged" >&2
+    exit 1
+fi
 systemctl reload ssh
 
-step "Firewall: deny inbound except SSH from the LAN"
+step "Firewall: deny inbound except SSH from the LAN (and PUBLIC_PORTS)"
 ufw --force reset >/dev/null
 ufw default deny incoming
 ufw default allow outgoing
 ufw allow from "$LAN_CIDR" to any port 22 proto tcp comment 'SSH from LAN'
+for port in ${PUBLIC_PORTS:-}; do
+    ufw allow "$port" comment 'public service'
+done
 ufw --force enable
 
 step "Kernel hardening"

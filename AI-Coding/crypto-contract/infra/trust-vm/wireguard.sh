@@ -3,7 +3,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/trust-vm/wireguard.sh
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.1.0
+# Version: 0.2.0
 # Description: Point-to-point WireGuard (with PSK) between the trust VM and an off-site hub.
 # New in v0.1.0: keygen/up modes; keys stay on their host; tunnel only reaches the OpenBao API.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.

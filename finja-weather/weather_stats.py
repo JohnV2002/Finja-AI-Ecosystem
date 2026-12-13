@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-weather / weather_stats.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.1.0
+Version: 1.2.0
 Description: Small weather statistics behind the owner-only diagnostics probe.
 New in v1.1.0: rain_share carries a real, harmless bug on purpose (no hour looked at yet
     divides by zero) so Flare's onboarding of the weather service has something to repair.
