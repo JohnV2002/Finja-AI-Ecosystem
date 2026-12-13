@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  jcrypto / __init__.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.3.0
+  Version: 0.4.0
   Description: Canonical J. Apps crypto runtime; the only crypto API projects call.
 
   New in v0.1.0:
@@ -38,7 +38,7 @@ from .keys import EnvKeySource, KeySource, StaticKeySource, decode_key, encode_k
 from .passwords import hash_password, needs_rehash, verify_password
 from .signing import SigningKey, VerifyKey
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 PROFILE = "pq-hybrid-2026"
 
 __all__ = [

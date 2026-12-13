@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  jcrypto / signing.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.3.0
+  Version: 0.4.0
   Description: Hybrid signatures (Ed25519 + ML-DSA-65); both must verify.
 
   New in v0.1.0:
