@@ -1,7 +1,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/watch-vm/relay/docker-compose.flare-relay.yml
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.2.0
+# Version: 0.3.0
 # Description: Runs on the OLD Docker host after Flare moved to the watch VM. Takes over the
 #   Flare API's old addresses (loopback port for the host agents, flare-api alias for Finja)
 #   and forwards over TLS 1.3 to the watch VM, verified against the J. Apps root CA.
