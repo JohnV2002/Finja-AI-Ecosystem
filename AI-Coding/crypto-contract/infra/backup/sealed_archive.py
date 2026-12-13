@@ -57,13 +57,15 @@ def seal_stream(folder: Path) -> None:
         blob = seal(chunk, recipient, context=_ctx("part", index))
         name = f"part-{index:04d}.sealed"
         (folder / name).write_bytes(blob)
-        parts.append({"name": name, "plain_bytes": len(chunk), "sealed_sha256": hashlib.sha256(blob).hexdigest()})
+        parts.append({"name": name, "plain_bytes": len(chunk),
+                      "sealed_sha256": hashlib.sha256(blob).hexdigest()})
     manifest = {"label": LABEL, "parts": len(parts), "plain_sha256": whole.hexdigest(),
                 "plain_bytes": sum(p["plain_bytes"] for p in parts)}
     (folder / "manifest.sealed").write_bytes(seal(json.dumps(manifest).encode(), recipient, context=_ctx("manifest")))
     checksums = {"recipient_fingerprint": recipient.fingerprint(), "parts": parts}
     (folder / "checksums.json").write_text(json.dumps(checksums, indent=2) + "\n", encoding="utf-8")
-    print(f"sealed {len(parts)} part(s), {manifest['plain_bytes']} bytes, key {recipient.fingerprint()}", file=sys.stderr)
+    print(f"sealed {len(parts)} part(s), {manifest['plain_bytes']} bytes, key {recipient.fingerprint()}",
+          file=sys.stderr)
 
 
 def _private_from_stdin() -> HybridPrivateKey:
