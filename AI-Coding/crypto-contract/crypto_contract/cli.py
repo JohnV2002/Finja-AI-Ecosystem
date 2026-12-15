@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  crypto_contract / cli.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.4.0
+  Version: 0.5.0
   Description: CLI for detect, init, validate, scan, secrets, gate, plan and preflight.
 
   New in v0.1.0:
