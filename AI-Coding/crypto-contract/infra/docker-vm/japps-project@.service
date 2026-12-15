@@ -1,7 +1,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/docker-vm/japps-project@.service
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.5.0
+# Version: 0.6.0
 # Description: Starts one compose project on the workload VM with secrets fetched from OpenBao
 #   into /run at start. /etc/japps/projects/<project>.conf sets DIR and COMPOSE_FILES.
 # New in v0.2.0: first version (Security Era phase 3b).

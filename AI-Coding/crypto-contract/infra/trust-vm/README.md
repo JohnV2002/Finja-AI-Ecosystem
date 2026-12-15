@@ -1,6 +1,6 @@
 # Trust VM v0.2.0 — OpenBao host
 
-**Project:** J. Apps - AI-Coding Tooling · **Module:** crypto-contract/infra/trust-vm · **Version:** 0.5.0
+**Project:** J. Apps - AI-Coding Tooling · **Module:** crypto-contract/infra/trust-vm · **Version:** 0.6.0
 
 Small Debian 13 VM (2 vCPU, 2 GB RAM, 20 GB disk on an encrypted dataset)
 that runs only OpenBao. Addresses and user names are passed at run time and

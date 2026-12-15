@@ -1,10 +1,11 @@
-# Crypto Contract 0.5.0 — Security Era Plan and Engine
+# Crypto Contract 0.6.0 — Security Era Plan and Engine
 
 **Project:** Finja AI Ecosystem  
 **Module:** AI-Coding / Crypto Contract  
 **Author:** J. Apps (JohnV2002 / Sodakiller1)  
-**Version:** 0.5.0  
+**Version:** 0.6.0  
 **Description:** Architecture, decisions and the phase 1 engine of the J. Apps Security Era (roadmap Phase 4).  
+**New in 0.6.0:** data lifecycle per store (`retention_days`/`until`, `erasure`, `backup_days`) in `crypto_contract.json`, checked by `validate`, listed by `plan`/`preflight`, asked for by the skill.  
 **New in 0.5.0:** `infra/trust-vm/firewall-hosts.sh` (SSH and OpenBao only from named hosts, auto-rollback) and Sir Fisholot transport — `infra/fisholot/` (trust VM mixer as forced SSH command writing to `/dev/random` without credit, watch VM feeder pulling the phone's spool over ADB/WLAN). Fully optional.  
 **New in 0.4.0:** `infra/docker-vm/japps-images` — image pins of the deployed projects for Flare's update watch, behind a narrow sudo rule (image lines only).  
 **Earlier in 0.3.0:** `bao_guard.py` — read-only OpenBao guard on the trust VM: project isolation, config drift against a reviewed baseline, published security advisories vs. the running version; docker host (phase 3b) and sealed backups.  
@@ -189,6 +190,23 @@ Physical scene → phone camera → frame analysis → health tests
   Termux). Since 2026-12-12: ADB authorised by key (no auth bypass), USB
   debugging persistent, app v1.0.2 installed and starting cleanly.
 
+## Data lifecycle per store (0.6.0)
+
+Every entry in `data.stores` carries a lifecycle; for customer data it is required:
+
+```json
+"lifecycle": {
+  "retention_days": null,        // 1..3650, or use "until"
+  "until": "account_deleted",    // or "project_retired"; not both with retention_days
+  "erasure": "command",          // command | documented_manual | automatic_expiry | not_personal | planned
+  "backup_days": 14              // how long the data still lives in backups (0..3650)
+}
+```
+
+`init` writes it undecided (`null` / `planned`); `plan` and `preflight` list every
+undecided part until the human has decided it. The AIs ask, they never fill it in
+themselves. That is the per-project data inventory, built one project at a time.
+
 ## Contract engine (built in 0.1.0)
 
 Same style as the Error, GitHub and Analytics contracts:
@@ -197,7 +215,7 @@ Same style as the Error, GitHub and Analytics contracts:
 |---------|---------|-------------|
 | `detect` | languages, crypto libraries, data-store hints, env files, Docker | — |
 | `init` | writes `crypto_contract.json` (profile `pq-hybrid-2026`) | — |
-| `validate` | checks the contract; `data.customer_data` must be decided | violations |
+| `validate` | checks the contract; `data.customer_data` must be decided, customer-data stores need a `lifecycle` block | violations |
 | `scan` | full source scan with 20 rules | critical/high findings |
 | `secrets` | strength, cross-project reuse and git/Docker hygiene of `.env` and compose secrets; **never prints values** | weak, placeholder, reused, hygiene |
 | `gate` | scan of changed files (git); `--all` for everything | critical/high findings |
@@ -244,7 +262,7 @@ Requires `cryptography` with ML-KEM/ML-DSA (verified with 51.0.1 on OpenSSL 4.1)
 | 3b | **New Docker host, built clean** (roadmap 4.4): hardened Debian on an encrypted dataset, Docker with user-namespace remap, read-only socket proxy, secrets only from OpenBao (one identity per project), TLS from the PKI (scripts: `infra/docker-vm`) | 🟡 2026-12-13: hardened Debian 13 (`harden.sh`), Docker with userns-remap, one CIDR-bound OpenBao AppRole per project with short-lived tokens, `.env` rendered to RAM only (`japps-secrets`), one `japps-project@` unit per project, Flare agents with narrow sudo rules; `japps-images` lets Flare's update watch see the deployed base-image pins. 2026-12-15: no workload container mounts the Docker socket; Flare's worker broker on the watch VM reaches Docker only through a rule-based proxy (Flare 2.15.0, worker shape only, everything else 403). Still open: encrypted dataset |
 | 4 | Move projects one by one onto the new host (MSR on the hub joins OpenBao through the tunnel); weak and reused secrets are replaced by new OpenBao secrets on the way, not edited in `.env`; retire the old Docker VM | ✅ 2026-12-13: eight projects moved, Finja V2 sealed for V3 (jcrypto archive, key in OpenBao) and switched off, old Docker VM archived, wiped and deleted. Rotation of provider secrets still open |
 | 5 | Flare control plane (roadmap 4.6); entropy transport + feeder | 🟡 collector app exists |
-| 6 | Data lifecycle: retention, deletion, backups | 🟡 2026-12-13: Minecraft backups sealed with jcrypto onto their own disk, private key only in OpenBao (`infra/backup`) |
+| 6 | Data lifecycle: retention, deletion, backups | 🟡 2026-12-13: Minecraft backups sealed with jcrypto onto their own disk, private key only in OpenBao (`infra/backup`). 2026-12-15 (0.6.0): every data store in `crypto_contract.json` carries `lifecycle` (retention, erasure, backup age); undecided parts are plan items, decided per project when it is worked on |
 | → | Finja V3 | 🔒 |
 
 ## Open points
@@ -253,7 +271,8 @@ Requires `cryptography` with ML-KEM/ML-DSA (verified with 51.0.1 on OpenSSL 4.1)
   rented vServer cannot fetch secrets. Accept for now; consider a read replica later.
 - Key-server backups must not live only on the same NAS; encrypted snapshot
   off-site, shares kept separately.
-- Per-project list of data stores (D4) still to be collected in phase 1.
+- Per-project list of data stores (D4) and their lifecycle: collected by the
+  contract itself, one project at a time when it is worked on (the human decides).
 
 ## License
 

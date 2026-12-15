@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  tests / test_crypto_contract.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.5.0
+  Version: 0.6.0
   Description: Scanner, secrets audit, contract and CLI tests.
 
   New in v0.1.0:
@@ -251,6 +251,46 @@ class Contract(unittest.TestCase):
             problems = " | ".join(validate_contract(tmp))
             for needle in ("processor_agreement", "reason is required", "known rule ID", "rotation_days"):
                 self.assertIn(needle, problems)
+
+    def test_lifecycle_is_required_for_customer_data_and_listed_until_decided(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp), "app.py", "import sqlite3\n")
+            target, _ = write_contract(tmp)
+            data = json.loads(target.read_text(encoding="utf-8"))
+            self.assertEqual({"retention_days": None, "until": "", "erasure": "planned", "backup_days": None},
+                             data["data"]["stores"][0]["lifecycle"])
+            data["data"]["customer_data"] = True
+            target.write_text(json.dumps(data), encoding="utf-8")
+            self.assertEqual([], validate_contract(tmp))  # undecided is allowed, but it is an open item
+            code, out = run_cli("plan", tmp)
+            self.assertIn("Decide the lifecycle of data store 'sqlite'", out)
+            for part in ("retention_days or until", "erasure", "backup_days"):
+                self.assertIn(part, out)
+            data["data"]["stores"][0]["lifecycle"] = {"until": "account_deleted", "erasure": "command",
+                                                      "backup_days": 14}
+            target.write_text(json.dumps(data), encoding="utf-8")
+            code, out = run_cli("plan", tmp)
+            self.assertNotIn("Decide the lifecycle", out)
+            del data["data"]["stores"][0]["lifecycle"]
+            target.write_text(json.dumps(data), encoding="utf-8")
+            self.assertTrue(any("lifecycle is required" in p for p in validate_contract(tmp)))
+
+    def test_lifecycle_values_are_checked(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data = build_contract(tmp)
+            data["data"]["customer_data"] = False
+            data["data"]["stores"] = [{"name": "db", "kind": "database", "protection": "none_needed",
+                                       "lifecycle": {"retention_days": 0, "until": "forever", "erasure": "maybe",
+                                                     "backup_days": -1}},
+                                      {"name": "cache", "kind": "file", "protection": "none_needed",
+                                       "lifecycle": {"retention_days": 30, "until": "account_deleted"}},
+                                      {"name": "logs", "kind": "file", "protection": "none_needed"}]
+            write(Path(tmp), "crypto_contract.json", json.dumps(data))
+            problems = " | ".join(validate_contract(tmp))
+            for needle in ("retention_days must be", "until must be", "erasure must be", "backup_days must be",
+                           "not both"):
+                self.assertIn(needle, problems)
+            self.assertNotIn("stores[2].lifecycle", problems)  # no customer data: optional
 
     def test_exempt_contract(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
