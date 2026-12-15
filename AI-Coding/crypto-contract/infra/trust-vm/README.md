@@ -24,6 +24,7 @@ never committed.
 | 12 | `setup-pki.sh` — root CA (`pki/`, 10 y) and intermediate (`pki_int/`, 5 y), ECDSA P-384, keys generated inside OpenBao. Role `trust-server` for OpenBao itself, role `service` (`*.japps.internal`, max 30 d) for phase 3. Server cert 90 d with all LAN/tunnel SANs, renewed weekly by `bao-cert-renew.timer` with a token that can only issue that cert; reload does not seal | agent |
 | 13 | Remove `/etc/sudoers.d/90-setup` | agent |
 | 14 | `setup-bao-guard.sh` + `policies/bao-guard.hcl` — daily read-only guard as user timer, own orphan periodic token, reviewed baseline (no sudo needed) | agent |
+| 15 | `firewall-hosts.sh` — narrows the ufw rules from the whole LAN to named hosts: SSH only from the admin PC and the watch VM, OpenBao (8200) only from the admin PC, watch VM and docker VM; the hub rule on `wg0` and the default deny stay. Saves the old rules and rolls back automatically after 5 minutes unless `MODE=confirm` runs. Applied 2026-12-15 | human (sudo) |
 
 Clients trust the root CA (`/etc/openbao/ca.crt` on the VM, `pki/ca/pem` from the
 API). Windows Schannel clients report "revocation status unknown" because the CRL
