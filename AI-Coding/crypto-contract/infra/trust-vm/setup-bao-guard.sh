@@ -3,7 +3,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/trust-vm/setup-bao-guard.sh
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.5.0
+# Version: 0.6.0
 # Description: Installs bao_guard.py as a daily user timer with its own read-only token.
 # New in v0.3.0: bao-guard policy, orphan periodic token (piped, never printed), reviewed baseline, user timer.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.
@@ -45,7 +45,7 @@ fi
 echo "==> User timer"
 install -d "$UNITS"
 cat > "$UNITS/bao-guard.service" <<EOF
-# J. Apps crypto-contract 0.5.0 - read-only OpenBao guard
+# J. Apps crypto-contract 0.6.0 - read-only OpenBao guard
 [Unit]
 Description=OpenBao guard (isolation, drift, advisories)
 
@@ -58,7 +58,7 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 EOF
 cat > "$UNITS/bao-guard.timer" <<'EOF'
-# J. Apps crypto-contract 0.5.0 - daily guard run
+# J. Apps crypto-contract 0.6.0 - daily guard run
 [Unit]
 Description=Daily OpenBao guard run
 
