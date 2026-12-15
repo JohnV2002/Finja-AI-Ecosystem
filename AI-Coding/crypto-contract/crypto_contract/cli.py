@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  crypto_contract / cli.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.5.0
+  Version: 0.6.0
   Description: CLI for detect, init, validate, scan, secrets, gate, plan and preflight.
 
   New in v0.1.0:
@@ -28,7 +28,7 @@ from collections import Counter
 from pathlib import Path
 
 from . import __version__
-from .contract import PROFILE, load_contract, open_items, validate_contract, write_contract
+from .contract import PROFILE, lifecycle_open, load_contract, open_items, validate_contract, write_contract
 from .detect import detect_project
 from .install_skills import install_skills
 from .models import BLOCKING, Finding, SecretFinding
@@ -169,6 +169,14 @@ def cmd_plan(args: argparse.Namespace) -> int:
     return 0
 
 
+def _lifecycle_summary(contract: dict | None) -> str:
+    stores = [s for s in ((contract or {}).get("data", {}).get("stores") or []) if isinstance(s, dict)]
+    if not stores:
+        return "no data stores listed"
+    decided = sum(1 for store in stores if not lifecycle_open(store))
+    return f"{decided} of {len(stores)} stores decided (retention, erasure, backups)"
+
+
 def cmd_preflight(args: argparse.Namespace) -> int:
     root = Path(args.path).expanduser().resolve()
     profile = detect_project(root)
@@ -189,6 +197,7 @@ def cmd_preflight(args: argparse.Namespace) -> int:
         f"- Profile: {PROFILE}",
         f"- Contract: {'present' if contract else 'MISSING (crypto-contract init .)'}",
         f"- Customer data: {customer if isinstance(customer, bool) else 'UNDECIDED'}",
+        f"- Data lifecycle: {_lifecycle_summary(contract)}",
         f"- Key provider: {(contract or {}).get('keys', {}).get('provider', '-')}",
         f"- Scan: {_summary(findings)}",
         "- Secrets: " + (", ".join(f"{n} {v}" for v, n in sorted(bad_secrets.items())) or "no failing verdicts"),

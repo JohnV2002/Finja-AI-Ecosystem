@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  tests / test_bao_guard.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.5.0
+  Version: 0.6.0
   Description: Tests for the read-only OpenBao guard (synthetic data only).
 
   New in v0.3.0:

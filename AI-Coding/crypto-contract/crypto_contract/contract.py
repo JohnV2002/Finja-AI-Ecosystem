@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  crypto_contract / contract.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.5.0
+  Version: 0.6.0
   Description: Create, load and validate the project crypto_contract.json.
 
   New in v0.1.0:
@@ -36,6 +36,14 @@ PROTECTIONS = frozenset({
     "planned", "field_encryption", "file_encryption", "storage_encryption", "processor_agreement", "none_needed",
 })
 KEY_PROVIDERS = frozenset({"env-transitional", "openbao"})
+# Data lifecycle per store: how long it stays, how one person's data is erased, how long backups keep it.
+RETENTION_UNTIL = frozenset({"account_deleted", "project_retired"})
+ERASURE = frozenset({"planned", "command", "documented_manual", "automatic_expiry", "not_personal"})
+MAX_DAYS = 3650
+
+
+def default_lifecycle() -> dict[str, Any]:
+    return {"retention_days": None, "until": "", "erasure": "planned", "backup_days": None}
 SECRET_SOURCES = frozenset({"env", "openbao"})
 
 
@@ -47,6 +55,7 @@ def build_contract(path: str | Path) -> dict[str, Any]:
         "location": "",
         "personal_fields": [],
         "protection": "planned",
+        "lifecycle": default_lifecycle(),
     } for hint in profile.data_store_hints]
     return {
         "schema_version": SCHEMA_VERSION,
@@ -110,6 +119,46 @@ def _reasoned_list(data: dict[str, Any], key: str, problems: list[str], *, needs
                 problems.append(f"{where}.rule must be a known rule ID or '*'")
 
 
+def _days(value: Any, low: int) -> bool:
+    return value is None or (isinstance(value, int) and not isinstance(value, bool) and low <= value <= MAX_DAYS)
+
+
+def _check_lifecycle(store: dict[str, Any], where: str, customer: bool, problems: list[str]) -> None:
+    """Required for customer data (fields may stay undecided); checked whenever present."""
+    if "lifecycle" not in store:
+        if customer:
+            problems.append(f"{where}.lifecycle is required for customer data (undecided values are allowed)")
+        return
+    life = store["lifecycle"]
+    if not isinstance(life, dict):
+        problems.append(f"{where}.lifecycle must be an object")
+        return
+    if not _days(life.get("retention_days"), 1):
+        problems.append(f"{where}.lifecycle.retention_days must be null or 1..{MAX_DAYS}")
+    until = life.get("until", "") or ""
+    if until and until not in RETENTION_UNTIL:
+        problems.append(f"{where}.lifecycle.until must be one of {sorted(RETENTION_UNTIL)} or empty")
+    if until and life.get("retention_days") is not None:
+        problems.append(f"{where}.lifecycle: choose retention_days or until, not both")
+    if life.get("erasure", "planned") not in ERASURE:
+        problems.append(f"{where}.lifecycle.erasure must be one of {sorted(ERASURE)}")
+    if not _days(life.get("backup_days"), 0):
+        problems.append(f"{where}.lifecycle.backup_days must be null or 0..{MAX_DAYS}")
+
+
+def lifecycle_open(store: dict[str, Any]) -> list[str]:
+    """Undecided parts of one store's lifecycle (empty when fully decided)."""
+    life = store.get("lifecycle") if isinstance(store.get("lifecycle"), dict) else default_lifecycle()
+    missing = []
+    if life.get("retention_days") is None and not life.get("until"):
+        missing.append("how long the data stays (retention_days or until)")
+    if life.get("erasure", "planned") == "planned":
+        missing.append("how one person's data is erased (erasure)")
+    if life.get("backup_days") is None:
+        missing.append("how long backups keep it (backup_days)")
+    return missing
+
+
 def validate_contract(path: str | Path) -> list[str]:
     target = Path(path).expanduser().resolve() / CONTRACT_FILE
     if not target.is_file():
@@ -152,6 +201,7 @@ def validate_contract(path: str | Path) -> list[str]:
         if store.get("kind") == "external" and customer is True and store.get("protection") not in (
                 "processor_agreement", "planned"):
             problems.append(f"{where}: external customer data needs protection 'processor_agreement'")
+        _check_lifecycle(store, where, customer is True, problems)
     keys = data.get("keys") or {}
     if keys.get("provider") not in KEY_PROVIDERS:
         problems.append(f"keys.provider must be one of {sorted(KEY_PROVIDERS)}")
@@ -176,6 +226,10 @@ def open_items(data: dict[str, Any]) -> list[str]:
         if isinstance(store, dict) and store.get("protection") == "planned":
             items.append(f"Protect data store '{store.get('name')}' ({store.get('kind')}): "
                          "protection is still 'planned'.")
+        if isinstance(store, dict) and (data_block.get("customer_data") is True or "lifecycle" in store):
+            missing = lifecycle_open(store)
+            if missing:
+                items.append(f"Decide the lifecycle of data store '{store.get('name')}': " + "; ".join(missing) + ".")
     if (data.get("keys") or {}).get("provider") == "env-transitional":
         items.append("Keys come from the environment (transitional): move to the trust tier (openbao) in phase 3.")
     if (data.get("secrets") or {}).get("source") == "env":

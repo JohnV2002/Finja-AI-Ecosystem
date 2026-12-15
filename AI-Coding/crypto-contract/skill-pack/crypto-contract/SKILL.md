@@ -14,7 +14,7 @@ metadata:
 Project: J. Apps - AI-Coding Tooling
 Module: crypto-contract / skill-pack / SKILL.md
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 0.5.0
+Version: 0.6.0
 Description: Agent procedure for the Crypto Contract.
 New in v0.1.0: First skill.
 Copyright (c) 2026 J. Apps - Licensed under the MIT License.
@@ -32,6 +32,13 @@ new and changed code complies immediately; old code is migrated deliberately.
    Missing: `crypto-contract init PROJECT`, then ask the human whether the
    project holds customer data (`data.customer_data`) and where (`data.stores`).
    Never guess that decision.
+   For every store also ask its lifecycle (`data.stores[].lifecycle`): how long
+   the data stays (`retention_days` or `until`: `account_deleted` /
+   `project_retired`), how one person's data is erased (`erasure`: `command`,
+   `documented_manual`, `automatic_expiry`, `not_personal`) and how long backups
+   keep it (`backup_days`). Undecided values stay `null`/`planned` and show up
+   in `plan`; never invent them. This is how the per-project data inventory
+   grows: one project at a time, whenever it is worked on.
 2. `crypto-contract plan PROJECT` for the migration items.
 
 ## Writing code

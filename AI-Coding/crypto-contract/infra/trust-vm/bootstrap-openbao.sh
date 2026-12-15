@@ -3,7 +3,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/trust-vm/bootstrap-openbao.sh
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.5.0
+# Version: 0.6.0
 # Description: First configuration after init: audit log, engines, admin policy, orphan admin token, root revoked.
 # New in v0.1.0: Token values are piped, never printed; root is revoked by accessor.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.

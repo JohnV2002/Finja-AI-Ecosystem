@@ -17,6 +17,8 @@ crypto-contract gate .      # before saying done
   static IVs, disabled TLS verification or JWT `none`.
 - Secrets and keys are runtime configuration, never committed, never printed
   or logged. Secret audits report names and verdicts only.
-- Whether a project holds customer data is the human's decision; ask.
+- Whether a project holds customer data is the human's decision; ask. Ask the
+  same for each data store's lifecycle (retention, erasure, backup age) and
+  record it in `crypto_contract.json`; never invent it.
 - Exceptions require a written reason. No legacy baseline: new and changed
   code complies immediately.
