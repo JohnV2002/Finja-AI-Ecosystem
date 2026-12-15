@@ -1,10 +1,11 @@
-# Crypto Contract 0.4.0 — Security Era Plan and Engine
+# Crypto Contract 0.5.0 — Security Era Plan and Engine
 
 **Project:** Finja AI Ecosystem  
 **Module:** AI-Coding / Crypto Contract  
 **Author:** J. Apps (JohnV2002 / Sodakiller1)  
-**Version:** 0.4.0  
+**Version:** 0.5.0  
 **Description:** Architecture, decisions and the phase 1 engine of the J. Apps Security Era (roadmap Phase 4).  
+**New in 0.5.0:** Sir Fisholot transport — `infra/fisholot/` (trust VM mixer as forced SSH command writing to `/dev/random` without credit, watch VM feeder pulling the phone's spool over ADB/WLAN). Fully optional.  
 **New in 0.4.0:** `infra/docker-vm/japps-images` — image pins of the deployed projects for Flare's update watch, behind a narrow sudo rule (image lines only).  
 **Earlier in 0.3.0:** `bao_guard.py` — read-only OpenBao guard on the trust VM: project isolation, config drift against a reviewed baseline, published security advisories vs. the running version; docker host (phase 3b) and sealed backups.  
 **Earlier in 0.2.0:** Watch VM (phase 3a): Docker install, PKI-backed TLS 1.3 relay, Analytics + Flare moved, Flare tokens renewed into OpenBao; Error Box defined.  
@@ -159,16 +160,31 @@ Bootstrap ("secret zero"): each project gets exactly one identity credential
 
 ```text
 Physical scene → phone camera → frame analysis → health tests
-  → conditioning (SHA-256/SHA3) → mTLS → entropy service
-  → mixed into the trust VM kernel pool (no entropy credit)
+  → conditioning (SHA-256) → spool files on the phone
+  → feeder on the watch VM (ADB over WLAN, key-authorised)
+  → SSH key "sir-fisholot" on the trust VM (forced command: mix only)
+  → written to /dev/random: mixed into the kernel pool, no entropy credit
 ```
 
 - Mixing only: the output is at least as strong as the OS generator alone, even
   if the camera fails, the fish sleeps or someone manipulates the picture.
 - It does not measurably strengthen a healthy kernel generator; it is an extra
   layer and an experiment, and stays optional.
-- Status: an Android collector app exists (v1.0.2, tested on a OnePlus); it
-  collects and conditions locally but has no network transport yet.
+- Transport (0.5.0): `infra/fisholot/`. `fisholot_mix.py` is the forced command
+  of the trust VM key; it takes whole 32-byte blocks only (32 B to 64 KiB per
+  call), refuses repeated or constant blocks, writes to `/dev/random` (no root,
+  no credit) and keeps counts only in `~/.local/state/fisholot/stats.json`.
+  `fisholot_feeder.py` (user unit `fisholot-feeder.service`) pulls finished
+  spool files from the phone every minute, starts the collector app if needed
+  and deletes files only after the mixer accepted them. SSH with a pinned host
+  key and a forced command replaces the planned mTLS service: no extra
+  listening daemon on the trust VM.
+- Without the fish: phone off, camera dark, WLAN down or feeder stopped all mean
+  "no extra mixing", never "less randomness". Flare shows Sir Fisholot's last
+  delivery and warns only when the mixer refuses data.
+- Collector app 1.1.0 (separate AndroidEntropy project, not in this repository) writes
+  conditioned blocks to `files/spool/blocks-<ms>.bin`, keeps the screen on while
+  collecting and accepts an `autostart` extra from the feeder.
 - Long-running device: rooted Nokia 6 (TA-1021, Android 9, arm64, Magisk,
   Termux). Since 2026-12-12: ADB authorised by key (no auth bypass), USB
   debugging persistent, app v1.0.2 installed and starting cleanly.

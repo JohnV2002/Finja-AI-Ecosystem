@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  crypto_contract / secrets_scan.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.4.0
+  Version: 0.5.0
   Description: Strength, reuse and hygiene audit of .env/compose secrets without printing values.
 
   New in v0.1.0:
