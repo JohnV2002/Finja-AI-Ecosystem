@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/JohnV2002/Finja-AI-Ecosystem/AI-Coding/communication-contract/schemas/communication_contract.schema.json",
+  "title": "communication_contract.json (schema 1.0, Communication Contract 0.2.0)",
+  "description": "Language-neutral shape of a project's communication contract. The engine's validate adds the cross-field checks (unique routes, schema strictness, reasons).",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["exempt", "reason"],
+      "properties": {
+        "exempt": {"const": true},
+        "reason": {"type": "string", "minLength": 3, "maxLength": 500},
+        "scan_exclude": {"$ref": "#/$defs/reasoned"},
+        "exceptions": {"$ref": "#/$defs/reasoned"}
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["schema_version", "service", "keys", "replay_window_seconds", "serves", "calls"],
+      "properties": {
+        "schema_version": {"const": "1.0"},
+        "service": {"$ref": "#/$defs/service"},
+        "keys": {
+          "type": "object",
+          "required": ["provider", "env_prefix"],
+          "properties": {
+            "provider": {"enum": ["env-transitional", "openbao"]},
+            "env_prefix": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*_$", "maxLength": 40}
+          },
+          "additionalProperties": false
+        },
+        "replay_window_seconds": {"type": "integer", "minimum": 5, "maximum": 300},
+        "serves": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "required": ["action", "method", "path", "max_bytes", "callers", "transport", "state_changing"],
+            "properties": {
+              "action": {"$ref": "#/$defs/action"},
+              "method": {"enum": ["GET", "POST", "PUT", "PATCH", "DELETE"]},
+              "path": {"type": "string", "pattern": "^/[^?\\s]*$", "maxLength": 300},
+              "schema": {"type": ["string", "null"], "maxLength": 300},
+              "max_bytes": {"type": "integer", "minimum": 0, "maximum": 1048576},
+              "callers": {"type": "array", "minItems": 1, "maxItems": 100, "uniqueItems": true,
+                          "items": {"$ref": "#/$defs/service"}},
+              "transport": {"enum": ["tls", "loopback", "container_network", "ssh_tunnel"]},
+              "transport_reason": {"type": "string", "maxLength": 500},
+              "state_changing": {"type": "boolean"}
+            },
+            "additionalProperties": false
+          }
+        },
+        "calls": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "required": ["service", "action", "on_down"],
+            "properties": {
+              "service": {"$ref": "#/$defs/service"},
+              "action": {"$ref": "#/$defs/action"},
+              "on_down": {"enum": ["fail_closed", "fail_open"]},
+              "reason": {"type": "string", "maxLength": 500}
+            },
+            "additionalProperties": false
+          }
+        },
+        "exceptions": {"$ref": "#/$defs/reasoned"},
+        "scan_exclude": {"$ref": "#/$defs/reasoned"}
+      },
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "service": {"type": "string", "pattern": "^[a-z][a-z0-9-]{1,62}$"},
+    "action": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*\\.v[1-9][0-9]*$", "maxLength": 120},
+    "reasoned": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "required": ["path", "reason"],
+        "properties": {
+          "rule": {"type": "string", "maxLength": 40},
+          "path": {"type": "string", "maxLength": 300},
+          "reason": {"type": "string", "minLength": 3, "maxLength": 500}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

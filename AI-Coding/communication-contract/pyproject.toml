@@ -1,0 +1,37 @@
+# ============================================================================
+# Project: J. Apps - AI-Coding Tooling
+# Module: AI-Coding/communication-contract / pyproject.toml
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 0.2.0
+# Description: Python package and CLI metadata for Communication Contract.
+# New in v0.2.0: Contract file, CM scanner, gate and agent skills.
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+# ============================================================================
+
+[project]
+name = "communication-contract"
+version = "0.2.0"
+description = "J. Apps Communication Contract: declared links, signed requests, schemas and replay protection"
+requires-python = ">=3.11"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "J. Apps", email = "contact@jappshome.de" }]
+keywords = ["rfc9421", "http-message-signatures", "service-to-service", "json-schema", "codex", "grok", "j-apps"]
+
+[project.scripts]
+communication-contract = "communication_contract.cli:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["communication_contract*"]
+
+[tool.error-contract]
+exempt = true
+reason = "Communication Contract tooling reports findings as CLI output and exit codes, like the sibling contracts."
+
+[tool.analytics-contract]
+exempt = true
+reason = "Communication Contract tooling does not instrument its own scanner."

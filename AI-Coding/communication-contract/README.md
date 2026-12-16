@@ -1,0 +1,127 @@
+# Communication Contract 0.2.0 — Signed, declared service-to-service calls
+
+**Project:** J. Apps - AI-Coding Tooling · **Module:** communication-contract · **Author:** J. Apps (JohnV2002 / Sodakiller1)  
+**Version:** 0.2.0  
+**Description:** How J. Apps services talk to each other: declared actions, one key per caller, RFC 9421 signed requests, strict JSON Schemas, size limits, permissions and replay protection.  
+**New in 0.2.0:** engine (`detect`, `init`, `validate`, `scan`, `gate`, `plan`, `preflight`, `install-skills`), CM-* scan rules, the jcomm Python runtime, agent skills.  
+**Copyright:** (c) 2026 J. Apps — Licensed under the MIT License.
+
+Security Era phase 5. Design, inventory of today's links and the decisions are in
+[`DESIGN.md`](DESIGN.md). It builds on the [Crypto Contract](../crypto-contract/README.md)
+(keys, no custom crypto) and the [Error Contract](../error-contract/README.md)
+(refusal codes).
+
+## The rules in one table
+
+| Rule | What it means |
+|------|---------------|
+| C1 declared links | the receiver lists every action in `serves`, the caller in `calls` |
+| C2 one identity per caller | each calling service has its own key per receiver; never shared |
+| C3 signed requests | RFC 9421 HTTP Message Signatures, `hmac-sha256`, profile `jcomm-v1` |
+| C4 permissions | receiver allows actions per caller; default deny |
+| C5 schemas | JSON Schema 2020-12, closed objects, bounded strings/arrays, `max_bytes` |
+| C6 replay | 60 s window plus a nonce cache; idempotent state changes |
+| C7 transport | TLS 1.3 off-host; plaintext only on loopback, container network or SSH tunnel, with a reason |
+| C8 refusals | 401/403/404/409/413/422/503 with a COMM code (COMM-401 … COMM-860), no payload echo |
+| C9 failure | timeouts, bounded retries, `fail_closed` or `fail_open` with a reason |
+| C10 no custom crypto | HMAC-SHA256 and the OS random source from the standard library; keys from OpenBao |
+| C11 logging | caller, action, verdict; never bodies, keys or signatures |
+
+## The jcomm-v1 signature profile
+
+```text
+Content-Digest:  sha-256=:<base64 sha-256 of the body>:
+Signature-Input: jcomm=("@method" "@path" "@query" "content-digest");created=<unix>;nonce="<22-64 base64url>";keyid="<caller>";alg="hmac-sha256";tag="jcomm-v1"
+Signature:       jcomm=:<base64 HMAC-SHA256 over the RFC 9421 signature base>:
+```
+
+`@path` and `@query` (not `@target-uri`) keep signatures valid through SSH
+tunnels and reverse proxies that change the host. The fixed test vector in
+[`runtime/python/tests/test_jcomm.py`](runtime/python/tests/test_jcomm.py) is
+the reference for every other language.
+
+## Using jcomm (Python)
+
+```python
+from jcomm import Receiver, Refusal, env_keys, sign_request
+
+# caller
+headers = sign_request("POST", "/mc/v1/link/start", body, key_id="msr-velocity", key=key)
+
+# receiver (one instance per process)
+receiver = Receiver.from_contract(".", env_keys())   # keys from OpenBao once provider = openbao
+try:
+    accepted = receiver.check(request.method, request.path_qs, request.headers, body)
+except Refusal as refusal:
+    return json_response(refusal.to_dict(), status=refusal.status)   # status, COMM code, reason
+# accepted.caller is the only trusted identity; accepted.data matches the schema
+```
+
+Install: `pip install ./runtime/python` (standard library only).
+
+## communication_contract.json
+
+```json
+{
+  "schema_version": "1.0",
+  "service": "msr-bot",
+  "keys": {"provider": "env-transitional", "env_prefix": "JCOMM_KEY_"},
+  "replay_window_seconds": 60,
+  "serves": [{
+    "action": "mc.link.start.v1", "method": "POST", "path": "/mc/v1/link/start",
+    "schema": "contracts/communication/mc.link.start.v1.json", "max_bytes": 2048,
+    "callers": ["msr-velocity", "msr-lobby"], "transport": "ssh_tunnel",
+    "transport_reason": "home servers reach ZAP through a restricted SSH key", "state_changing": true
+  }],
+  "calls": [{"service": "analytics", "action": "events.ingest.v1", "on_down": "fail_open",
+             "reason": "analytics is optional"}],
+  "exceptions": [],
+  "scan_exclude": []
+}
+```
+
+Language-neutral shape: [`schemas/communication_contract.schema.json`](schemas/communication_contract.schema.json).
+Projects that talk to no other J. Apps service use `{"exempt": true, "reason": "..."}`.
+
+## CLI
+
+| Command | Does | Exit 1 when |
+|---------|------|-------------|
+| `detect` | languages, HTTP servers and clients, contract state | — |
+| `init` | writes an empty contract with the service id | — |
+| `validate` | checks the contract and every action schema | violations |
+| `scan` | CM-* rules over the whole project (test files skipped) | critical/high findings |
+| `gate` | changed files only (`--all` for everything) plus the contract | critical/high findings or contract problems |
+| `plan` | migration steps | — |
+| `preflight` | session summary, writes `.communication_contract/ACTIVE.md` | — |
+| `install-skills` | skill pack and always-active block for Codex, Grok, Claude, Kimi | — |
+
+## Scan rules
+
+| Rule | Severity | Finds |
+|------|----------|-------|
+| CM-AUTH-001 | high | state-changing route in a file without any caller authentication |
+| CM-AUTH-003 | high | auth skipped when no credential is configured (fails open) |
+| CM-ID-001 | high | caller identity read from an `X-...-Id` style header |
+| CM-SCHEMA-001 | medium | request body read without a schema |
+| CM-TLS-001 | medium | `http://` to a host that is not local |
+| CM-SIG-001 | medium | service call with a static Bearer token |
+
+Contract-level checks: CM-SIZE-001 (`max_bytes`), CM-SHARED-001 (service ids),
+CM-LINK-001 (declared actions). Inline allow, reason required:
+`# communication-contract: allow CM-SIG-001 GitHub API token (third party)`.
+
+## Roll-out
+
+1. ✅ 0.1.0 design and decisions (signed requests; pilot MSR plugins → MSR bot).
+2. ✅ 0.2.0 engine, rules, jcomm Python runtime, skills.
+3. Pilot: Java reference in the MSR plugins, jcomm in the MSR bot, keys per plugin.
+4. Every other link when its project is worked on (no legacy baseline).
+
+## License
+
+**MIT** (c) 2026 J. Apps — full text: repository root [`LICENSE`](../../LICENSE).
+
+## Support & Contact
+
+J. Apps — issues and questions via the Finja-AI-Ecosystem GitHub repository.

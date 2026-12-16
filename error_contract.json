@@ -1,9 +1,187 @@
 {
   "schema_version": 1,
   "title": "Error Code Legend",
-  "updated_at": "2026-10-26T18:43:41+00:00",
+  "updated_at": "2026-12-16T17:53:32+00:00",
   "description": "Public source of truth for every structured error code in this repository. Runtime implementations may remain module-local.",
   "namespaces": {
+    "COMM": {
+      "categories": {
+        "config": {
+          "range": "100-199",
+          "description": "Config / env / packages"
+        },
+        "llm": {
+          "range": "200-299",
+          "description": "LLM / providers"
+        },
+        "memory": {
+          "range": "300-399",
+          "description": "Memory / store / diary"
+        },
+        "session": {
+          "range": "400-499",
+          "description": "Session / auth / privileges"
+        },
+        "tool": {
+          "range": "500-599",
+          "description": "Tools / plugins"
+        },
+        "pipeline": {
+          "range": "600-699",
+          "description": "Pipeline / guard / safety / input"
+        },
+        "host": {
+          "range": "800-899",
+          "description": "Host / system / maintenance"
+        },
+        "unexpected": {
+          "range": "900-999",
+          "description": "Generic / unexpected (prefer dedicated codes)"
+        },
+        "privacy": {
+          "range": "1000-1099",
+          "description": "Privacy / output firewall (usually no inbox)"
+        },
+        "injection": {
+          "range": "1100-1199",
+          "description": "Prompt injection / input firewall (usually no inbox)"
+        }
+      },
+      "codes": {
+        "401": {
+          "name": "Unsigned",
+          "owner": "jcomm",
+          "module": "jcomm",
+          "category": "session",
+          "description": "Request carries no signature headers",
+          "source": "",
+          "base_class": "AppError",
+          "to_inbox": true,
+          "introduced": "2026-12-16T17:53:29+00:00",
+          "updated_at": "2026-12-16T17:53:29+00:00"
+        },
+        "402": {
+          "name": "BadSignature",
+          "owner": "jcomm",
+          "module": "jcomm",
+          "category": "session",
+          "description": "Signature malformed or does not verify",
+          "source": "",
+          "base_class": "AppError",
+          "to_inbox": true,
+          "introduced": "2026-12-16T17:53:29+00:00",
+          "updated_at": "2026-12-16T17:53:29+00:00"
+        },
+        "403": {
+          "name": "BadDigest",
+          "owner": "jcomm",
+          "module": "jcomm",
+          "category": "session",
+          "description": "Body does not match Content-Digest",
+          "source": "",
+          "base_class": "AppError",
+          "to_inbox": true,
+          "introduced": "2026-12-16T17:53:30+00:00",
+          "updated_at": "2026-12-16T17:53:30+00:00"
+        },
+        "404": {
+          "name": "Expired",
+          "owner": "jcomm",
+          "module": "jcomm",
+          "category": "session",
+          "description": "Signature outside the replay window",
+          "source": "",
+          "base_class": "AppError",
+          "to_inbox": true,
+          "introduced": "2026-12-16T17:53:30+00:00",
+          "updated_at": "2026-12-16T17:53:30+00:00"
+        },
+        "405": {
+          "name": "UnknownCaller",
+          "owner": "jcomm",
+          "module": "jcomm",
+          "category": "session",
+          "description": "No key for the signing service",
+          "source": "",
+          "base_class": "AppError",
+          "to_inbox": true,
+          "introduced": "2026-12-16T17:53:30+00:00",
+          "updated_at": "2026-12-16T17:53:30+00:00"
+        },
+        "410": {
+          "name": "Forbidden",
+          "owner": "jcomm",
+          "module": "jcomm",
+          "category": "session",
+          "description": "Caller may not use this action",
+          "source": "",
+          "base_class": "AppError",
+          "to_inbox": true,
+          "introduced": "2026-12-16T17:53:30+00:00",
+          "updated_at": "2026-12-16T17:53:30+00:00"
+        },
+        "430": {
+          "name": "Replay",
+          "owner": "jcomm",
+          "module": "jcomm",
+          "category": "session",
+          "description": "Nonce already seen in the window",
+          "source": "",
+          "base_class": "AppError",
+          "to_inbox": true,
+          "introduced": "2026-12-16T17:53:31+00:00",
+          "updated_at": "2026-12-16T17:53:31+00:00"
+        },
+        "620": {
+          "name": "UnknownAction",
+          "owner": "jcomm",
+          "module": "jcomm",
+          "category": "pipeline",
+          "description": "No declared action for method and path",
+          "source": "",
+          "base_class": "AppError",
+          "to_inbox": true,
+          "introduced": "2026-12-16T17:53:31+00:00",
+          "updated_at": "2026-12-16T17:53:31+00:00"
+        },
+        "640": {
+          "name": "TooLarge",
+          "owner": "jcomm",
+          "module": "jcomm",
+          "category": "pipeline",
+          "description": "Body exceeds the action max_bytes",
+          "source": "",
+          "base_class": "AppError",
+          "to_inbox": true,
+          "introduced": "2026-12-16T17:53:31+00:00",
+          "updated_at": "2026-12-16T17:53:31+00:00"
+        },
+        "650": {
+          "name": "SchemaViolation",
+          "owner": "jcomm",
+          "module": "jcomm",
+          "category": "pipeline",
+          "description": "Body does not match the action schema",
+          "source": "",
+          "base_class": "AppError",
+          "to_inbox": true,
+          "introduced": "2026-12-16T17:53:32+00:00",
+          "updated_at": "2026-12-16T17:53:32+00:00"
+        },
+        "860": {
+          "name": "Busy",
+          "owner": "jcomm",
+          "module": "jcomm",
+          "category": "host",
+          "description": "Replay cache full, request refused",
+          "source": "",
+          "base_class": "AppError",
+          "to_inbox": true,
+          "introduced": "2026-12-16T17:53:32+00:00",
+          "updated_at": "2026-12-16T17:53:32+00:00"
+        }
+      }
+    },
     "FINJA": {
       "categories": {
         "config": {

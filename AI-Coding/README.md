@@ -20,7 +20,8 @@ README, installation guide, engine and tests one level below it.
 | Error Contract | 1.3.2 | Structured error namespaces, public code legends, local implementations and baseline-aware gates | [Open README](error-contract/README.md) |
 | GitHub Contract | 1.1.1 | Project-native headers, module-wide versions, README completeness and leak prevention | [Open README](github-contract/README.md) |
 | Analytics Contract | 1.1.0 | Opt-in, fail-silent analytics, canonical Python sender and Flare onboarding block | [Open README](analytics-contract/README.md) |
-| Crypto Contract | 0.1.0 | Post-quantum hybrid crypto profile, `jcrypto` runtime, scanner and value-free secrets audit | [Open README](crypto-contract/README.md) |
+| Crypto Contract | 0.6.0 | Post-quantum hybrid crypto profile, `jcrypto` runtime, scanner, value-free secrets audit, data lifecycle per store | [Open README](crypto-contract/README.md) |
+| Communication Contract | 0.2.0 | Declared service-to-service actions, RFC 9421 signed requests (`jcomm`), strict schemas, replay protection | [Open README](communication-contract/README.md) |
 
 ## Repository Model
 
@@ -34,8 +35,12 @@ Finja-AI-Ecosystem/
     │   └── README.md                 Error Contract details
     ├── github-contract/
     │   └── README.md                 GitHub Contract details
-    └── analytics-contract/
-        └── README.md                 Analytics Contract details
+    ├── analytics-contract/
+    │   └── README.md                 Analytics Contract details
+    ├── crypto-contract/
+    │   └── README.md                 Crypto Contract details
+    └── communication-contract/
+        └── README.md                 Communication Contract details
 ```
 
 The public [`../error_contract.json`](../error_contract.json) is readable
