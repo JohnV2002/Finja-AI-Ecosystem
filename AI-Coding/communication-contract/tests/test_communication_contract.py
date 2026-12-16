@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  tests / test_communication_contract.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.3.1
+  Version: 0.4.0
   Description: Tests for the engine: scanner rules, contract validation,
                schema strictness, plan/gate CLI and skill install.
 
@@ -143,6 +143,7 @@ class Contract(unittest.TestCase):
         write(root, "schemas/join.json", json.dumps(SCHEMA))
         data = build_contract(root)
         data["service"] = "msr-bot"
+        data["keys"]["bao_path"] = "comm/msr-bot"
         data["serves"] = [{"action": "mc.join.check.v1", "method": "POST", "path": "/mc/v1/join",
                            "schema": "schemas/join.json", "max_bytes": 512, "callers": ["msr-velocity"],
                            "transport": "ssh_tunnel", "transport_reason": "home to ZAP via restricted key",
@@ -192,11 +193,24 @@ class Contract(unittest.TestCase):
             data["serves"][0]["schema"] = "../outside.json"
             self.assertTrue(any("inside the project" in p for p in self.save(root, data)))
 
+    def test_openbao_keys_name_the_receiver_path(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = self.valid(root)
+            data["keys"]["bao_path"] = "comm/other"
+            self.assertTrue(any("comm/msr-bot" in p for p in self.save(root, data)))
+            data["keys"] = {"provider": "env-transitional", "env_prefix": "JCOMM_KEY_", "bao_path": "comm/msr-bot"}
+            self.assertTrue(any("only belongs to provider openbao" in p for p in self.save(root, data)))
+            del data["keys"]["bao_path"]
+            self.assertEqual([], self.save(root, data))
+            code, out = run_cli("plan", tmp)
+            self.assertIn("comm-keys.sh", out)
+
     def test_exempt_contract(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             write(Path(tmp), "communication_contract.json", json.dumps({"exempt": True, "reason": "CLI only"}))
             self.assertEqual([], validate_contract(tmp))
-            code, out = run_cli("plan", tmp)
+            _code, out = run_cli("plan", tmp)
             self.assertIn("skip", out)
 
 

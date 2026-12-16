@@ -10,7 +10,7 @@ metadata:
   short-description: "Signed, declared and schema-checked service-to-service calls"
 ---
 
-<!-- Communication Contract skill · J. Apps · Version 0.3.1 · MIT -->
+<!-- Communication Contract skill · J. Apps · Version 0.4.0 · MIT -->
 
 # Communication Contract
 
@@ -31,8 +31,10 @@ new and changed links comply immediately; old links migrate when touched.
   `max_bytes`, `callers`, `transport`, `state_changing`) and in the caller's
   `calls` (`on_down`: `fail_closed`, or `fail_open` with a reason).
 - **One identity per caller.** Each calling service has its own key per
-  receiver (≥ 32 bytes from the OS, stored in OpenBao; `.env` only while
-  `keys.provider` is `env-transitional`). Never share a key between services.
+  receiver (≥ 32 bytes from the OS, stored in OpenBao at `secret/comm/<receiver>`;
+  `.env` only while `keys.provider` is `env-transitional`). Never share a key between
+  services. Create, rotate and deliver keys only with `scripts/comm-keys.sh` (values go
+  through pipes, never onto a terminal, into chat, logs or git).
 - **Sign every request** with jcomm (`sign_request`) and check it on the
   receiver with `Receiver.check` (signature, 60 s window, nonce replay cache,
   permission, schema). The caller is `Accepted.caller` — never a header or

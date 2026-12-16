@@ -1,8 +1,9 @@
-# Communication Contract 0.3.1 — Signed, declared service-to-service calls
+# Communication Contract 0.4.0 — Signed, declared service-to-service calls
 
 **Project:** J. Apps - AI-Coding Tooling · **Module:** communication-contract · **Author:** J. Apps (JohnV2002 / Sodakiller1)  
-**Version:** 0.3.1  
+**Version:** 0.4.0  
 **Description:** How J. Apps services talk to each other: declared actions, one key per caller, RFC 9421 signed requests, strict JSON Schemas, size limits, permissions and replay protection.  
+**New in 0.4.0:** caller keys live in OpenBao (`keys.provider = openbao`, `bao_path = comm/<service>`); `scripts/comm-keys.sh` creates, rotates and pipes them to the hosts without ever showing them. `init` now writes `openbao`.  
 **New in 0.3.1:** CM-SCHEMA-001 trusts files that check every request with a jcomm `Receiver`; smaller helpers (Sonar).  
 **New in 0.3.0:** path placeholders (`/access/{uuid}`) and query parameters checked by `params_schema`, the Java signer (`runtime/java`), refusals with COMM codes.  
 **New in 0.2.0:** engine (`detect`, `init`, `validate`, `scan`, `gate`, `plan`, `preflight`, `install-skills`), CM-* scan rules, the jcomm Python runtime, agent skills.  
@@ -84,7 +85,7 @@ Map<String, String> headers = signer.sign("POST", uri, bodyBytes);   // add all 
 {
   "schema_version": "1.0",
   "service": "msr-bot",
-  "keys": {"provider": "env-transitional", "env_prefix": "JCOMM_KEY_"},
+  "keys": {"provider": "openbao", "bao_path": "comm/msr-bot", "env_prefix": "JCOMM_KEY_"},
   "replay_window_seconds": 60,
   "serves": [{
     "action": "mc.link.start.v1", "method": "POST", "path": "/mc/v1/link/start",
@@ -101,6 +102,26 @@ Map<String, String> headers = signer.sign("POST", uri, bodyBytes);   // add all 
 
 Language-neutral shape: [`schemas/communication_contract.schema.json`](schemas/communication_contract.schema.json).
 Projects that talk to no other J. Apps service use `{"exempt": true, "reason": "..."}`.
+
+## Keys (OpenBao)
+
+OpenBao is the only place a caller key is made and kept: kv `secret/comm/<receiver>`,
+one field per caller id, 32 bytes from the trust VM's OS random source (base64url).
+Hosts get rendered copies, root- or owner-only, never in git, never in a hand-edited `.env`.
+The receiver reads them as `JCOMM_KEY_<CALLER>` (`env_keys()`); a caller gets only its own key.
+
+```bash
+scripts/comm-keys.sh ensure msr-bot msr-velocity msr-lobby msr-smp   # create what is missing
+scripts/comm-keys.sh receiver-env msr-bot | ssh receiver-host 'umask 077; cat > /opt/app/comm.env'
+scripts/comm-keys.sh caller-key msr-bot msr-lobby | ssh caller-host 'umask 077; { printf MSR_BOT_KEY=; cat; } > ~/.config/app/lobby.env'
+scripts/comm-keys.sh rotate msr-bot msr-lobby                        # then deliver both sides again
+```
+
+The script runs on the admin PC and uses the admin token on the trust VM (`TRUST_SSH`,
+default `trust-vm`). `receiver-env` and `caller-key` refuse to write to a terminal. A rotation
+keeps the old key as a kv version, so a failed roll-out can go back. Hosts that reach OpenBao
+themselves can render the same path at start with a read-only AppRole instead.
+`env-transitional` (keys typed into `.env`) stays valid only while a project migrates.
 
 ## CLI
 
@@ -135,8 +156,9 @@ CM-LINK-001 (declared actions). Inline allow, reason required:
 1. ✅ 0.1.0 design and decisions (signed requests; pilot MSR plugins → MSR bot).
 2. ✅ 0.2.0 engine, rules, jcomm Python runtime, skills.
 3. ✅ 0.3.0 path parameters, Java signer, COMM codes.
-4. Pilot: MSR plugins sign, the MSR bot checks with jcomm, one key per plugin.
-5. Every other link when its project is worked on (no legacy baseline).
+4. ✅ 0.4.0 keys in OpenBao, `comm-keys.sh`.
+5. Pilot: MSR plugins sign, the MSR bot checks with jcomm, one key per plugin.
+6. Every other link when its project is worked on (no legacy baseline).
 
 ## License
 

@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  communication_contract / rules.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.3.1
+  Version: 0.4.0
   Description: Scanner rules CM-* for service-to-service code
                (Python, Java, JavaScript/TypeScript, C#).
 

@@ -2,7 +2,7 @@
  * Project: J. Apps - AI-Coding Tooling
  * Module: jcomm (Java) / JcommVectorCheck.java
  * Author: J. Apps (JohnV2002 / Sodakiller1)
- * Version: 0.3.1
+ * Version: 0.4.0
  * Description: Checks JcommSigner against the frozen jcomm-v1 test vector (run: java JcommVectorCheck.java).
  * New in v0.3.0: First version.
  * Copyright: MIT (c) 2026 J. Apps
