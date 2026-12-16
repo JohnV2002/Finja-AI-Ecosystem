@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  runtime/python/tests / test_jcomm.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.2.0
+  Version: 0.3.0
   Description: Tests for jcomm: RFC 9421 vector, tampering, replay,
                permissions, schemas and key loading.
 
@@ -53,8 +53,8 @@ SCHEMA = {
 
 
 def signed(body: bytes = BODY, *, key_id: str = "msr-velocity", target: str = "/mc/v1/join?probe=1",
-           now: int = NOW, nonce: str = NONCE, key: bytes = KEY) -> dict[str, str]:
-    return sign_request("POST", target, body, key_id=key_id, key=key, now=now, nonce=nonce)
+           now: int = NOW, nonce: str = NONCE, key: bytes = KEY, method: str = "POST") -> dict[str, str]:
+    return sign_request(method, target, body, key_id=key_id, key=key, now=now, nonce=nonce)
 
 
 class Vector(unittest.TestCase):
@@ -193,40 +193,91 @@ class Schemas(unittest.TestCase):
             check_supported({"type": "object", "properties": {"a": {"oneOf": []}}})
 
 
+PROBE = {"type": "object", "properties": {"probe": {"type": "string", "enum": ["1"]}},
+         "additionalProperties": False}
+UUID = "0f8fad5b-d9cb-469f-a165-70867728950e"
+PLAYER_PARAMS = {"type": "object", "required": ["uuid"], "additionalProperties": False, "properties": {
+    "uuid": {"type": "string", "pattern": "^[0-9a-f-]{36}$"},
+    "name": {"type": "string", "minLength": 1, "maxLength": 32}}}
+
+
+def refusal(receiver: Receiver, method: str, target: str, headers: dict[str, str], body: bytes) -> Refusal:
+    """The Refusal ``check`` raises (one call inside assertRaises)."""
+    try:
+        receiver.check(method, target, headers, body, now=NOW)
+    except Refusal as exc:
+        return exc
+    raise AssertionError("request was accepted")
+
+
 class ReceiverFlow(unittest.TestCase):
     def receiver(self) -> Receiver:
-        action = Action("mc.join.check.v1", "POST", "/mc/v1/join", SCHEMA, 256, frozenset({"msr-velocity"}))
-        return Receiver([action], {"msr-velocity": KEY, "msr-lobby": bytes(range(1, 33))})
+        join = Action("mc.join.check.v1", "POST", "/mc/v1/join", SCHEMA, 256, frozenset({"msr-velocity"}),
+                      PROBE)
+        access = Action("mc.access.get.v1", "GET", "/mc/v1/access/{uuid}", None, 0,
+                        frozenset({"msr-velocity"}), PLAYER_PARAMS)
+        batch = Action("mc.access.batch.v1", "POST", "/mc/v1/access/batch", SCHEMA, 256,
+                       frozenset({"msr-velocity"}))
+        return Receiver([join, access, batch], {"msr-velocity": KEY, "msr-lobby": bytes(range(1, 33))})
 
     def test_accepts_and_returns_caller_action_and_data(self) -> None:
         result = self.receiver().check("POST", "/mc/v1/join?probe=1", signed(), BODY, now=NOW)
-        self.assertEqual(("msr-velocity", "mc.join.check.v1", {"player": "Raccoon"}),
-                         (result.caller, result.action, result.data))
+        self.assertEqual(("msr-velocity", "mc.join.check.v1", {"player": "Raccoon"}, {"probe": "1"}),
+                         (result.caller, result.action, result.data, dict(result.params)))
 
     def test_known_caller_without_permission_is_forbidden(self) -> None:
         headers = signed(key_id="msr-lobby", key=bytes(range(1, 33)))
-        with self.assertRaises(Refusal) as caught:
-            self.receiver().check("POST", "/mc/v1/join?probe=1", headers, BODY, now=NOW)
-        self.assertEqual("forbidden", caught.exception.reason)
+        caught = refusal(self.receiver(), "POST", "/mc/v1/join?probe=1", headers, BODY)
+        self.assertEqual("forbidden", caught.reason)
 
-    def test_unknown_action_and_schema_violation(self) -> None:
-        with self.assertRaises(Refusal) as caught:
-            self.receiver().check("POST", "/mc/v1/other", signed(target="/mc/v1/other"), BODY, now=NOW)
-        self.assertEqual("unknown-action", caught.exception.reason)
+    def test_unknown_action(self) -> None:
+        caught = refusal(self.receiver(), "POST", "/mc/v1/other", signed(target="/mc/v1/other"), BODY)
+        self.assertEqual("unknown-action", caught.reason)
+
+    def test_schema_violation(self) -> None:
         body = b'{"player":"Raccoon","admin":true}'
-        with self.assertRaises(Refusal) as caught:
-            self.receiver().check("POST", "/mc/v1/join", signed(body, target="/mc/v1/join"), body, now=NOW)
-        self.assertEqual(("schema", 422), (caught.exception.reason, caught.exception.status))
+        caught = refusal(self.receiver(), "POST", "/mc/v1/join", signed(body, target="/mc/v1/join"), body)
+        self.assertEqual(("schema", 422, "COMM-650"), (caught.reason, caught.status, caught.code))
+
+    def test_path_placeholder_and_query_become_params(self) -> None:
+        target = f"/mc/v1/access/{UUID}?name=Raccoon+Den"
+        result = self.receiver().check("GET", target, signed(b"", target=target, method="GET"), b"", now=NOW)
+        self.assertEqual(("mc.access.get.v1", {"uuid": UUID, "name": "Raccoon Den"}),
+                         (result.action, dict(result.params)))
+
+    def test_fixed_path_wins_over_placeholder(self) -> None:
+        target = "/mc/v1/access/batch"
+        result = self.receiver().check("POST", target, signed(target=target), BODY, now=NOW)
+        self.assertEqual("mc.access.batch.v1", result.action)
+
+    def test_params_are_checked(self) -> None:
+        cases = (("/mc/v1/access/not-a-uuid", "schema"),
+                 (f"/mc/v1/access/{UUID}?name=a&name=b", "schema"),
+                 (f"/mc/v1/access/{UUID}?admin=1", "schema"),
+                 (f"/mc/v1/access/{UUID}/more", "unknown-action"),
+                 ("/mc/v1/join?probe=2", "schema"))
+        for target, reason in cases:
+            method, body = ("POST", BODY) if "join" in target else ("GET", b"")
+            caught = refusal(self.receiver(), method, target, signed(body, target=target, method=method), body)
+            self.assertEqual(reason, caught.reason, target)
+
+    def test_placeholder_paths_need_a_params_schema(self) -> None:
+        with self.assertRaises(ValueError):
+            Action("a.get.v1", "GET", "/a/{id}", None, 0, frozenset({"b-c"}))
+        with self.assertRaises(ValueError):
+            Action("a.get.v1", "GET", "/a/x{id}", None, 0, frozenset({"b-c"}), PROBE)
 
     def test_from_contract_reads_actions_and_window(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "schemas").mkdir()
             (root / "schemas" / "join.json").write_text(json.dumps(SCHEMA), encoding="utf-8")
+            (root / "schemas" / "probe.json").write_text(json.dumps(PROBE), encoding="utf-8")
             (root / "communication_contract.json").write_text(json.dumps({
                 "replay_window_seconds": 30,
                 "serves": [{"action": "mc.join.check.v1", "method": "POST", "path": "/mc/v1/join",
-                            "schema": "schemas/join.json", "max_bytes": 256, "callers": ["msr-velocity"]}],
+                            "schema": "schemas/join.json", "params_schema": "schemas/probe.json",
+                            "max_bytes": 256, "callers": ["msr-velocity"]}],
             }), encoding="utf-8")
             receiver = Receiver.from_contract(root, {"msr-velocity": KEY})
             self.assertEqual(30, receiver.replay.window)

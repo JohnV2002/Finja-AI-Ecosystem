@@ -10,7 +10,7 @@ metadata:
   short-description: "Signed, declared and schema-checked service-to-service calls"
 ---
 
-<!-- Communication Contract skill · J. Apps · Version 0.2.0 · MIT -->
+<!-- Communication Contract skill · J. Apps · Version 0.3.0 · MIT -->
 
 # Communication Contract
 
@@ -54,7 +54,11 @@ new and changed links comply immediately; old links migrate when touched.
 The jcomm-v1 profile is fixed: components `@method @path @query
 content-digest`, parameters `created`, `nonce`, `keyid`, `alg="hmac-sha256"`,
 `tag="jcomm-v1"`, label `jcomm`. Any implementation must reproduce the test
-vector in `runtime/python/tests/test_jcomm.py`.
+vector in `runtime/python/tests/test_jcomm.py`. Java callers copy
+`runtime/java/de/jappshome/jcomm/JcommSigner.java` (JDK only).
+
+Paths with placeholders (`/mc/v1/access/{uuid}`) need a `params_schema`
+(closed object of strings) covering path and query parameters.
 
 ## Before saying done
 

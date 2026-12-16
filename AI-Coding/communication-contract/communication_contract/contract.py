@@ -6,10 +6,12 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  communication_contract / contract.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.2.0
+  Version: 0.3.0
   Description: communication_contract.json: create, load, validate and
                derive open migration items (rules C1-C9).
 
+  New in v0.3.0:
+    - params_schema and {placeholder} paths; checks split into helpers
   New in v0.2.0:
     - Service identity, served actions, called actions, transports,
       replay window, key provider, reasoned exceptions
@@ -36,13 +38,14 @@ from .schema_lint import lint_schema
 CONTRACT_FILE = "communication_contract.json"
 SCHEMA_VERSION = "1.0"
 SERVICE_ID = re.compile(r"^[a-z][a-z0-9-]{1,62}$")
-ACTION = re.compile(r"^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*\.v[1-9][0-9]*$")
+ACTION = re.compile(r"^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*\.v[1-9]\d*$")
 ENV_PREFIX = re.compile(r"^[A-Z][A-Z0-9_]*_$")
 METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE"})
 BODYLESS = frozenset({"GET", "DELETE"})
 TRANSPORTS = frozenset({"tls", "loopback", "container_network", "ssh_tunnel"})
 ON_DOWN = frozenset({"fail_closed", "fail_open"})
 KEY_PROVIDERS = frozenset({"env-transitional", "openbao"})
+PLACEHOLDER = re.compile(r"\{[a-z][a-z0-9_]{0,31}\}")
 MAX_BODY = 1_048_576
 
 
@@ -108,20 +111,80 @@ def _reasoned_list(data: dict[str, Any], key: str, problems: list[str], *, needs
             problems.append(f"{where}.rule must be a known CM rule ID or '*'")
 
 
-def _check_schema_file(root: Path, entry: dict[str, Any], where: str, problems: list[str]) -> None:
-    schema_path = (root / _text(entry.get("schema"))).resolve()
+def _check_schema_file(root: Path, entry: dict[str, Any], where: str, problems: list[str],
+                       key: str = "schema") -> None:
+    schema_path = (root / _text(entry.get(key))).resolve()
     if root not in schema_path.parents:
-        problems.append(f"{where}.schema must point to a file inside the project")
+        problems.append(f"{where}.{key} must point to a file inside the project")
         return
     if not schema_path.is_file():
-        problems.append(f"{where}.schema file not found: {entry.get('schema')}")
+        problems.append(f"{where}.{key} file not found: {entry.get(key)}")
         return
     try:
         schema = json.loads(schema_path.read_text(encoding="utf-8-sig"))
     except (OSError, json.JSONDecodeError):
-        problems.append(f"{where}.schema is not valid JSON")
+        problems.append(f"{where}.{key} is not valid JSON")
         return
-    problems.extend(f"{where}.schema {problem}" for problem in lint_schema(schema, entry.get("action", "$")))
+    problems.extend(f"{where}.{key} {problem}" for problem in lint_schema(schema, entry.get("action", "$")))
+
+
+def _check_route(root: Path, entry: dict[str, Any], where: str, routes: set[tuple[str, str]],
+                 problems: list[str]) -> str:
+    method = _text(entry.get("method")).upper()
+    path = _text(entry.get("path"))
+    if method not in METHODS:
+        problems.append(f"{where}.method must be one of {sorted(METHODS)}")
+    if not path.startswith("/") or "?" in path or not path.isascii():
+        problems.append(f"{where}.path must be an ASCII absolute path without a query")
+    segments = path.split("/")
+    templated = any("{" in part or "}" in part for part in segments)
+    if any(("{" in part or "}" in part) and not PLACEHOLDER.fullmatch(part) for part in segments):
+        problems.append(f"{where}.path placeholders must be whole segments like {{uuid}}")
+    if _text(entry.get("params_schema")):
+        _check_schema_file(root, entry, where, problems, "params_schema")
+    elif templated:
+        problems.append(f"{where}.params_schema is required for paths with placeholders")
+    route = (method, PLACEHOLDER.sub("{}", path))
+    if route in routes:
+        problems.append(f"{where}: {method} {path} is declared twice")
+    routes.add(route)
+    return method
+
+
+def _check_body(root: Path, entry: dict[str, Any], where: str, method: str, problems: list[str]) -> None:
+    size = entry.get("max_bytes")
+    if not isinstance(size, int) or isinstance(size, bool) or not 0 <= size <= MAX_BODY:
+        problems.append(f"{where}.max_bytes must be 0..{MAX_BODY} (CM-SIZE-001)")
+    elif size == 0:
+        if method not in BODYLESS:
+            problems.append(f"{where}: {method} actions carry a body; set max_bytes and a schema")
+    elif not _text(entry.get("schema")):
+        problems.append(f"{where}.schema is required for actions with a body")
+    else:
+        _check_schema_file(root, entry, where, problems)
+
+
+def _check_callers(entry: dict[str, Any], where: str, service: str, problems: list[str]) -> None:
+    callers = entry.get("callers")
+    if not isinstance(callers, list) or not callers:
+        problems.append(f"{where}.callers must list at least one calling service")
+        return
+    if any(not isinstance(c, str) or not SERVICE_ID.fullmatch(c) for c in callers):
+        problems.append(f"{where}.callers contains invalid service ids")
+    if len(set(map(str, callers))) != len(callers):
+        problems.append(f"{where}.callers lists a service twice")
+    if service in callers:
+        problems.append(f"{where}.callers must not contain the service itself")
+
+
+def _check_transport(entry: dict[str, Any], where: str, problems: list[str]) -> None:
+    transport = entry.get("transport")
+    if transport not in TRANSPORTS:
+        problems.append(f"{where}.transport must be one of {sorted(TRANSPORTS)}")
+    elif transport != "tls" and not _text(entry.get("transport_reason")):
+        problems.append(f"{where}.transport_reason is required for {transport}")
+    if not isinstance(entry.get("state_changing"), bool):
+        problems.append(f"{where}.state_changing must be true or false")
 
 
 def _check_serves(root: Path, data: dict[str, Any], service: str, problems: list[str]) -> None:
@@ -142,43 +205,10 @@ def _check_serves(root: Path, data: dict[str, Any], service: str, problems: list
         elif action in names:
             problems.append(f"{where}.action {action} is declared twice")
         names.add(action)
-        method = _text(entry.get("method")).upper()
-        path = _text(entry.get("path"))
-        if method not in METHODS:
-            problems.append(f"{where}.method must be one of {sorted(METHODS)}")
-        if not path.startswith("/") or "?" in path or not path.isascii():
-            problems.append(f"{where}.path must be an ASCII absolute path without a query")
-        if (method, path) in routes:
-            problems.append(f"{where}: {method} {path} is declared twice")
-        routes.add((method, path))
-        size = entry.get("max_bytes")
-        if not isinstance(size, int) or isinstance(size, bool) or not 0 <= size <= MAX_BODY:
-            problems.append(f"{where}.max_bytes must be 0..{MAX_BODY} (CM-SIZE-001)")
-        elif size > 0:
-            if not _text(entry.get("schema")):
-                problems.append(f"{where}.schema is required for actions with a body")
-            else:
-                _check_schema_file(root, entry, where, problems)
-        elif method not in BODYLESS:
-            problems.append(f"{where}: {method} actions carry a body; set max_bytes and a schema")
-        callers = entry.get("callers")
-        if not isinstance(callers, list) or not callers:
-            problems.append(f"{where}.callers must list at least one calling service")
-        else:
-            bad = [c for c in callers if not isinstance(c, str) or not SERVICE_ID.fullmatch(c)]
-            if bad:
-                problems.append(f"{where}.callers contains invalid service ids")
-            if len(set(callers)) != len(callers):
-                problems.append(f"{where}.callers lists a service twice")
-            if service in callers:
-                problems.append(f"{where}.callers must not contain the service itself")
-        transport = entry.get("transport")
-        if transport not in TRANSPORTS:
-            problems.append(f"{where}.transport must be one of {sorted(TRANSPORTS)}")
-        elif transport != "tls" and not _text(entry.get("transport_reason")):
-            problems.append(f"{where}.transport_reason is required for {transport}")
-        if not isinstance(entry.get("state_changing"), bool):
-            problems.append(f"{where}.state_changing must be true or false")
+        method = _check_route(root, entry, where, routes, problems)
+        _check_body(root, entry, where, method, problems)
+        _check_callers(entry, where, service, problems)
+        _check_transport(entry, where, problems)
 
 
 def _check_calls(data: dict[str, Any], service: str, problems: list[str]) -> None:

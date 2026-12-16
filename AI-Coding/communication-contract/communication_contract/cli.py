@@ -6,10 +6,12 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  communication_contract / cli.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.2.0
+  Version: 0.3.0
   Description: Command line: detect, init, validate, scan, gate, plan,
                preflight, install-skills.
 
+  New in v0.3.0:
+    - informational commands return nothing (exit code 0)
   New in v0.2.0:
     - First CLI; gate blocks on critical/high findings and on a broken
       contract
@@ -54,32 +56,30 @@ def _summary(findings: list[Finding]) -> str:
     return ", ".join(f"{counts.get(level, 0)} {level}" for level in ("critical", "high", "medium", "low"))
 
 
-def cmd_detect(args: argparse.Namespace) -> int:
+def cmd_detect(args: argparse.Namespace) -> None:
     profile = detect_project(args.path)
     if args.json:
         _print_json(profile.to_dict())
-        return 0
+        return
     print(f"Project    : {profile.project_id}")
     if profile.exempt:
         print(f"Status     : EXEMPT ({profile.exemption_reason})")
-        return 0
+        return
     print(f"Contract   : {'present' if profile.contract else 'missing (communication-contract init .)'}")
     print(f"Languages  : {', '.join(profile.languages) or '-'}")
     print(f"Serves HTTP: {', '.join(profile.serves_http) or '-'}")
     print(f"Calls HTTP : {', '.join(profile.calls_http) or '-'}")
-    return 0
 
 
-def cmd_init(args: argparse.Namespace) -> int:
+def cmd_init(args: argparse.Namespace) -> None:
     profile = detect_project(args.path)
     if profile.exempt:
         print(f"Skipped: {profile.project_id} is Communication Contract exempt ({profile.exemption_reason}).")
-        return 0
+        return
     target, written = write_contract(args.path, force=args.force)
     print(f"{'Created' if written else 'Kept'}: {target}")
     if written:
         print("Declare every action in 'serves' and 'calls'; ask the human which links exist.")
-    return 0
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
@@ -144,27 +144,26 @@ def _plan_lines(path: str) -> tuple[str, list[str]]:
     return profile.project_id, steps
 
 
-def cmd_plan(args: argparse.Namespace) -> int:
+def cmd_plan(args: argparse.Namespace) -> None:
     profile = detect_project(args.path)
     if profile.exempt:
         print(f"Communication plan: skip ({profile.exemption_reason})")
-        return 0
+        return
     project, steps = _plan_lines(args.path)
     print(f"=== Communication plan: {project} ===")
     for number, step in enumerate(steps, start=1):
         print(f"{number}. {step}")
-    return 0
 
 
-def cmd_preflight(args: argparse.Namespace) -> int:
+def cmd_preflight(args: argparse.Namespace) -> None:
     root = Path(args.path).expanduser().resolve()
     profile = detect_project(root)
     if profile.exempt:
         print(f"communication-contract preflight: exempt ({profile.exemption_reason})")
-        return 0
+        return
     if not profile.languages:
         print("communication-contract preflight: skip (not a code project)")
-        return 0
+        return
     contract = load_contract(root)
     findings = scan_project(root, contract=contract)
     served = len((contract or {}).get("serves", []) or [])
@@ -189,7 +188,6 @@ def cmd_preflight(args: argparse.Namespace) -> int:
         (state / "ACTIVE.md").write_text(text + "\n", encoding="utf-8")
     except OSError:
         print("(could not write .communication_contract/ACTIVE.md)")
-    return 0
 
 
 def cmd_install(args: argparse.Namespace) -> int:
@@ -249,4 +247,4 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    return int(args.func(args))
+    return int(args.func(args) or 0)

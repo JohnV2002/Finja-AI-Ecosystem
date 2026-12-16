@@ -2,7 +2,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/communication-contract / pyproject.toml
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.2.0
+# Version: 0.3.0
 # Description: Python package and CLI metadata for Communication Contract.
 # New in v0.2.0: Contract file, CM scanner, gate and agent skills.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.
@@ -10,7 +10,7 @@
 
 [project]
 name = "communication-contract"
-version = "0.2.0"
+version = "0.3.0"
 description = "J. Apps Communication Contract: declared links, signed requests, schemas and replay protection"
 requires-python = ">=3.11"
 readme = "README.md"

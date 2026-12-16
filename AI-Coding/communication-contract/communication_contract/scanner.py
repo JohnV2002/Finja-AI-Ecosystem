@@ -6,10 +6,12 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  communication_contract / scanner.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.2.0
+  Version: 0.3.0
   Description: Line scanner for CM-* rules with inline allows, reasoned
                exceptions, scan_exclude and changed-file gating.
 
+  New in v0.3.0:
+    - skips test files; walk and rule selection split
   New in v0.2.0:
     - File-level rule conditions and next-line checks
 
@@ -75,12 +77,14 @@ def iter_files(root: Path, *, exclude: Iterable[str] = ()) -> Iterator[Path]:
         for entry in entries:
             rel = entry.relative_to(root).as_posix()
             if entry.is_dir():
-                if (entry.name not in SKIP_DIRS | TEST_DIRS and not entry.is_symlink()
-                        and not _excluded(rel, exclude)):
+                if _walk_into(entry, rel, exclude):
                     stack.append(entry)
-                continue
-            if _is_scanned(entry) and not _excluded(rel, exclude):
+            elif _is_scanned(entry) and not _excluded(rel, exclude):
                 yield entry
+
+
+def _walk_into(entry: Path, rel: str, exclude: list[str]) -> bool:
+    return entry.name not in SKIP_DIRS | TEST_DIRS and not entry.is_symlink() and not _excluded(rel, exclude)
 
 
 def _next_code_line(lines: list[str], index: int) -> str:
@@ -118,11 +122,7 @@ def scan_file(path: Path, root: Path, rules: Iterable[Rule] = RULES) -> list[Fin
         text = path.read_text(encoding="utf-8", errors="ignore")
     except OSError:
         return []
-    suffix = path.suffix.lower()
-    active = [rule for rule in rules
-              if (rule.extensions is None or suffix in rule.extensions)
-              and (rule.file_requires is None or rule.file_requires.search(text))
-              and (rule.file_unless is None or not rule.file_unless.search(text))]
+    active = [rule for rule in rules if _applies(rule, path.suffix.lower(), text)]
     if not active:
         return []
     rel = path.relative_to(root).as_posix()
@@ -132,11 +132,16 @@ def scan_file(path: Path, root: Path, rules: Iterable[Rule] = RULES) -> list[Fin
         if len(line) > 4000 or line.lstrip().startswith(COMMENT_START):
             continue
         allowed = _allowed(lines, index)
-        for rule in active:
-            if rule.id not in allowed and _matches(rule, lines, index):
-                findings.append(Finding(rule.id, rule.severity, rel, index + 1, rule.title, rule.fix,
-                                        _snippet(line)))
+        findings.extend(Finding(rule.id, rule.severity, rel, index + 1, rule.title, rule.fix, _snippet(line))
+                        for rule in active if rule.id not in allowed and _matches(rule, lines, index))
     return findings
+
+
+def _applies(rule: Rule, suffix: str, text: str) -> bool:
+    """Whether a rule runs on this file at all (extension and whole-file conditions)."""
+    return ((rule.extensions is None or suffix in rule.extensions)
+            and (rule.file_requires is None or bool(rule.file_requires.search(text)))
+            and (rule.file_unless is None or not rule.file_unless.search(text)))
 
 
 def apply_exceptions(findings: list[Finding], exceptions: Iterable[dict[str, Any]]) -> list[Finding]:

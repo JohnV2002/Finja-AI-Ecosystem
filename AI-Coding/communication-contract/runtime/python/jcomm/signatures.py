@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  jcomm / signatures.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.2.0
+  Version: 0.3.0
   Description: Signed requests (rule C3): HTTP Message Signatures
                (RFC 9421, hmac-sha256) with Content-Digest (RFC 9530).
 

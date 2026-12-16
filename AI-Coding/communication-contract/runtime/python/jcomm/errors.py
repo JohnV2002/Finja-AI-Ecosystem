@@ -6,9 +6,11 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  jcomm / errors.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.2.0
+  Version: 0.3.0
   Description: Refusals a receiver answers with (rule C8).
 
+  New in v0.3.0:
+    - every refusal carries its COMM code
   New in v0.2.0:
     - Refusal with HTTP status, stable reason and COMM error code
 

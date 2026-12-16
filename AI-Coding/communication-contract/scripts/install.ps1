@@ -2,7 +2,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/communication-contract / scripts/install.ps1
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.2.0
+# Version: 0.3.0
 # Description: Install Communication Contract (engine copy, CLI, skills).
 # New in v0.2.0: Engine copy, CLI, skills for the selected engines.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.

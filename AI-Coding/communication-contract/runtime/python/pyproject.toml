@@ -2,7 +2,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/communication-contract/runtime/python / pyproject.toml
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.2.0
+# Version: 0.3.0
 # Description: Package metadata for jcomm, the Communication Contract runtime.
 # New in v0.2.0: First jcomm release (signed requests, replay cache, schemas).
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.
@@ -10,7 +10,7 @@
 
 [project]
 name = "jcomm"
-version = "0.2.0"
+version = "0.3.0"
 description = "J. Apps service-to-service runtime: RFC 9421 signed requests, replay protection, strict schemas"
 requires-python = ">=3.10"
 license = { text = "MIT" }

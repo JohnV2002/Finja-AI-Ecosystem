@@ -6,10 +6,12 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  communication_contract / detect.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.2.0
+  Version: 0.3.0
   Description: Project detection: languages, HTTP servers and clients,
                contract presence and exemption.
 
+  New in v0.3.0:
+    - detection split into small helpers
   New in v0.2.0:
     - Framework hints for FastAPI, aiohttp, Flask, Express, Java/C# HTTP
 
@@ -66,29 +68,27 @@ def _project_id(root: Path) -> str:
     return root.name
 
 
-def detect_project(path: str | Path) -> ProjectProfile:
-    root = Path(path).expanduser().resolve()
-    profile = ProjectProfile(root=str(root), project_id=_project_id(root))
+def _exemption(root: Path) -> tuple[bool, bool, str]:
+    """(contract present, exempt, reason)."""
     contract_path = root / CONTRACT_FILE
-    if contract_path.is_file():
-        profile.contract = True
-        try:
-            data = json.loads(contract_path.read_text(encoding="utf-8-sig"))
-        except (OSError, json.JSONDecodeError):
-            data = {}
-        if isinstance(data, dict) and data.get("exempt") is True:
-            profile.exempt = True
-            profile.exemption_reason = str(data.get("reason", "")).strip() or "no reason given"
-            return profile
-    languages: set[str] = set()
-    servers: set[str] = set()
-    clients: set[str] = set()
+    if not contract_path.is_file():
+        return False, False, ""
+    try:
+        data = json.loads(contract_path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError):
+        return True, False, ""
+    if isinstance(data, dict) and data.get("exempt") is True:
+        return True, True, str(data.get("reason", "")).strip() or "no reason given"
+    return True, False, ""
+
+
+def _source_files(root: Path):
+    """Yield (language, path) for up to MAX_FILES source files, skipping vendor and hidden dirs."""
     seen = 0
     stack = [root]
     while stack and seen < MAX_FILES:
-        current = stack.pop()
         try:
-            entries = list(current.iterdir())
+            entries = list(stack.pop().iterdir())
         except OSError:
             continue
         for entry in entries:
@@ -97,16 +97,29 @@ def detect_project(path: str | Path) -> ProjectProfile:
                     stack.append(entry)
                 continue
             language = LANGUAGES.get(entry.suffix.lower())
-            if language is None:
-                continue
-            seen += 1
-            languages.add(language)
-            try:
-                text = entry.read_text(encoding="utf-8", errors="ignore")[:200_000]
-            except OSError:
-                continue
-            servers.update(name for name, pattern in SERVERS.items() if pattern.search(text))
-            clients.update(name for name, pattern in CLIENTS.items() if pattern.search(text))
+            if language is not None:
+                seen += 1
+                yield language, entry
+
+
+def detect_project(path: str | Path) -> ProjectProfile:
+    root = Path(path).expanduser().resolve()
+    profile = ProjectProfile(root=str(root), project_id=_project_id(root))
+    profile.contract, profile.exempt, reason = _exemption(root)
+    if profile.exempt:
+        profile.exemption_reason = reason
+        return profile
+    languages: set[str] = set()
+    servers: set[str] = set()
+    clients: set[str] = set()
+    for language, entry in _source_files(root):
+        languages.add(language)
+        try:
+            text = entry.read_text(encoding="utf-8", errors="ignore")[:200_000]
+        except OSError:
+            continue
+        servers.update(name for name, pattern in SERVERS.items() if pattern.search(text))
+        clients.update(name for name, pattern in CLIENTS.items() if pattern.search(text))
     profile.languages = sorted(languages)
     profile.serves_http = sorted(servers)
     profile.calls_http = sorted(clients)

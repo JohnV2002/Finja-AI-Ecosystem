@@ -1,8 +1,9 @@
-# Communication Contract 0.2.0 — Signed, declared service-to-service calls
+# Communication Contract 0.3.0 — Signed, declared service-to-service calls
 
 **Project:** J. Apps - AI-Coding Tooling · **Module:** communication-contract · **Author:** J. Apps (JohnV2002 / Sodakiller1)  
-**Version:** 0.2.0  
+**Version:** 0.3.0  
 **Description:** How J. Apps services talk to each other: declared actions, one key per caller, RFC 9421 signed requests, strict JSON Schemas, size limits, permissions and replay protection.  
+**New in 0.3.0:** path placeholders (`/access/{uuid}`) and query parameters checked by `params_schema`, the Java signer (`runtime/java`), refusals with COMM codes.  
 **New in 0.2.0:** engine (`detect`, `init`, `validate`, `scan`, `gate`, `plan`, `preflight`, `install-skills`), CM-* scan rules, the jcomm Python runtime, agent skills.  
 **Copyright:** (c) 2026 J. Apps — Licensed under the MIT License.
 
@@ -59,6 +60,23 @@ except Refusal as refusal:
 
 Install: `pip install ./runtime/python` (standard library only).
 
+Path placeholders such as `/mc/v1/access/{uuid}` match one segment
+(`[A-Za-z0-9._~-]{1,128}`). Path and query parameters arrive as one string map
+in `accepted.params` and must match the action's `params_schema`; an action
+without one refuses any query.
+
+## Using jcomm (Java, caller side)
+
+Copy [`runtime/java/de/jappshome/jcomm/JcommSigner.java`](runtime/java/de/jappshome/jcomm/JcommSigner.java)
+into the calling project (JDK only, no dependencies):
+
+```java
+JcommSigner signer = JcommSigner.fromBase64Url("msr-velocity", keyFromConfig);
+Map<String, String> headers = signer.sign("POST", uri, bodyBytes);   // add all three to the request
+```
+
+`java JcommVectorCheck.java` in `runtime/java` checks it against the frozen vector.
+
 ## communication_contract.json
 
 ```json
@@ -69,7 +87,7 @@ Install: `pip install ./runtime/python` (standard library only).
   "replay_window_seconds": 60,
   "serves": [{
     "action": "mc.link.start.v1", "method": "POST", "path": "/mc/v1/link/start",
-    "schema": "contracts/communication/mc.link.start.v1.json", "max_bytes": 2048,
+    "schema": "contracts/communication/mc.link.start.v1.json", "params_schema": null, "max_bytes": 2048,
     "callers": ["msr-velocity", "msr-lobby"], "transport": "ssh_tunnel",
     "transport_reason": "home servers reach ZAP through a restricted SSH key", "state_changing": true
   }],
@@ -115,8 +133,9 @@ CM-LINK-001 (declared actions). Inline allow, reason required:
 
 1. ✅ 0.1.0 design and decisions (signed requests; pilot MSR plugins → MSR bot).
 2. ✅ 0.2.0 engine, rules, jcomm Python runtime, skills.
-3. Pilot: Java reference in the MSR plugins, jcomm in the MSR bot, keys per plugin.
-4. Every other link when its project is worked on (no legacy baseline).
+3. ✅ 0.3.0 path parameters, Java signer, COMM codes.
+4. Pilot: MSR plugins sign, the MSR bot checks with jcomm, one key per plugin.
+5. Every other link when its project is worked on (no legacy baseline).
 
 ## License
 
