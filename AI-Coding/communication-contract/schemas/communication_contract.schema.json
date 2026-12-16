@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/JohnV2002/Finja-AI-Ecosystem/AI-Coding/communication-contract/schemas/communication_contract.schema.json",
-  "title": "communication_contract.json (schema 1.0, Communication Contract 0.3.1)",
+  "title": "communication_contract.json (schema 1.0, Communication Contract 0.4.0)",
   "description": "Language-neutral shape of a project's communication contract. The engine's validate adds the cross-field checks (unique routes, schema strictness, reasons).",
   "oneOf": [
     {
@@ -26,8 +26,12 @@
           "required": ["provider", "env_prefix"],
           "properties": {
             "provider": {"enum": ["env-transitional", "openbao"]},
-            "env_prefix": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*_$", "maxLength": 40}
+            "env_prefix": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*_$", "maxLength": 40},
+            "bao_path": {"type": "string", "pattern": "^comm/[a-z][a-z0-9-]{1,62}$"}
           },
+          "if": {"properties": {"provider": {"const": "openbao"}}},
+          "then": {"required": ["bao_path"]},
+          "else": {"not": {"required": ["bao_path"]}},
           "additionalProperties": false
         },
         "replay_window_seconds": {"type": "integer", "minimum": 5, "maximum": 300},

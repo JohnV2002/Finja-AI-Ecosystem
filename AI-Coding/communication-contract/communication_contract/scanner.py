@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  communication_contract / scanner.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.3.1
+  Version: 0.4.0
   Description: Line scanner for CM-* rules with inline allows, reasoned
                exceptions, scan_exclude and changed-file gating.
 

@@ -1,7 +1,7 @@
-# Communication Contract 0.3.1 — Design
+# Communication Contract 0.4.0 — Design
 
 **Project:** J. Apps - AI-Coding Tooling · **Module:** communication-contract · **Author:** J. Apps (JohnV2002 / Sodakiller1)  
-**Version:** 0.3.1  
+**Version:** 0.4.0  
 **Description:** How J. Apps services talk to each other: declared links, service identities, signed requests, schemas, size limits, permissions and replay protection.  
 **New in 0.2.0:** decisions recorded, engine and jcomm runtime shipped (see README).  
 **New in 0.1.0:** first design draft (Security Era phase 5), inventory of today's links.  
@@ -142,7 +142,8 @@ fire-and-forget and low risk).
 1. ✅ 0.1.0 — this design (decisions D1, D2).
 2. ✅ 0.2.0 — engine (contract file, validate, scan rules, skill text) and the `jcomm` Python runtime.
 3. ✅ 0.3.0 — path parameters (`params_schema`), Java signer for the MSR plugins, COMM codes.
-4. Pilot link, then every other link when its project is worked on — the same
+4. ✅ 0.4.0 — keys in OpenBao (`secret/comm/<receiver>`), made and piped by `scripts/comm-keys.sh`.
+5. Pilot link, then every other link when its project is worked on — the same
    "no legacy baseline, migrate when touched" rule as the Crypto Contract.
 
 ## License

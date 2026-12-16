@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  jcomm / replay.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.3.1
+  Version: 0.4.0
   Description: Replay protection (rule C6): every (caller, nonce) pair is
                accepted once within the signature window.
 
