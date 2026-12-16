@@ -1,0 +1,248 @@
+"""
+======================================================================
+                        Communication Contract
+======================================================================
+
+  Project: J. Apps - AI-Coding Tooling
+  Module:  tests / test_communication_contract.py
+  Author:  J. Apps (JohnV2002 / Sodakiller1)
+  Version: 0.3.0
+  Description: Tests for the engine: scanner rules, contract validation,
+               schema strictness, plan/gate CLI and skill install.
+
+  New in v0.2.0:
+    - First engine test suite
+
+----------------------------------------------------------------------
+
+  Copyright (c) 2026 J. Apps
+  Licensed under the MIT License.
+
+======================================================================
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "runtime" / "python"))
+
+from communication_contract.cli import main  # noqa: E402
+from communication_contract.contract import build_contract, validate_contract, write_contract  # noqa: E402
+from communication_contract.install_skills import install_skills  # noqa: E402
+from communication_contract.scanner import scan_project  # noqa: E402
+from communication_contract.schema_lint import SUPPORTED, lint_schema  # noqa: E402
+
+SCHEMA = {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["player"],
+    "properties": {"player": {"type": "string", "maxLength": 16}},
+}
+
+
+def write(root: Path, rel: str, text: str) -> Path:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def run_cli(*args: str) -> tuple[int, str]:
+    buffer = io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        code = main(list(args))
+    return code, buffer.getvalue()
+
+
+def rules_in(tmp: str) -> list[str]:
+    return [finding.rule for finding in scan_project(tmp)]
+
+
+class Scanner(unittest.TestCase):
+    def test_unauthenticated_route_file_is_high(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp), "api.py", "from fastapi import FastAPI\napp = FastAPI()\n\n@app.post('/ban')\n"
+                                       "async def ban(payload: dict):\n    return payload\n")
+            self.assertEqual(["CM-AUTH-001", "CM-SCHEMA-001"], rules_in(tmp))
+
+    def test_route_file_with_jcomm_is_fine(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp), "api.py", "from jcomm import Receiver\n@app.post('/ban')\nasync def ban(request):\n"
+                                       "    accepted = receiver.check(...)\n")
+            self.assertEqual([], rules_in(tmp))
+
+    def test_fail_open_auth(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp), "auth.py", "def check(expected, supplied):\n    if expected is None:\n        return\n"
+                                        "    compare(expected, supplied)\n")
+            self.assertEqual(["CM-AUTH-003"], rules_in(tmp))
+            write(Path(tmp), "auth.py", "def check(expected, supplied):\n    if expected is None:\n"
+                                        "        raise RuntimeError('no key configured')\n")
+            self.assertEqual([], rules_in(tmp))
+            write(Path(tmp), "auth.py", "def lookup(keys, name):\n    key = keys.get(name)\n    if key is None:\n"
+                                        "        return None\n    return key\n")
+            self.assertEqual([], rules_in(tmp))
+
+    def test_identity_headers(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp), "a.py", "who = request.headers.get('X-Flare-Approver-Id')\n")
+            write(Path(tmp), "b.py", "async def x(x_caller_service: str | None = Header(default=None)):\n    pass\n")
+            write(Path(tmp), "C.java", "String user = exchange.getRequestHeaders().getFirst(\"x\");\n"
+                                       "String id = request.getHeader(\"X-Player-Id\");\n")
+            self.assertEqual(["CM-ID-001"] * 3, rules_in(tmp))
+
+    def test_plain_http_and_bearer_service_calls(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp), "Api.java", 'var url = "http://192.0.2.10:8787/mc/v1";\n'
+                                         '.header("Authorization", "Bearer " + settings.token())\n'
+                                         'var local = "http://127.0.0.1:8787/";\n'
+                                         'var ns = "http://www.w3.org/2000/svg";\n')
+            self.assertEqual(["CM-SIG-001", "CM-TLS-001"], sorted(rules_in(tmp)))
+
+    def test_middleware_auth_and_test_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp), "api.py", "app = web.Application(middlewares=[self._guard])\n"
+                                       "app.router.add_post('/mc/v1/link', self.link)\n\n@web.middleware\n"
+                                       "async def _guard(self, request, handler):\n    ...\n")
+            write(Path(tmp), "tests/test_api.py", "headers.get('X-Caller-Id')\n")
+            write(Path(tmp), "src/test/java/ApiTest.java", 'var u = "http://192.0.2.1/";\n')
+            write(Path(tmp), "test_probe.py", "headers.get('X-Caller-Id')\n")
+            self.assertEqual([], rules_in(tmp))
+
+    def test_inline_allow_needs_a_reason(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp), "a.js", "// communication-contract: allow CM-SIG-001 end-user Firebase token\n"
+                                     "headers = {'Authorization': 'Bearer ' + idToken}\n"
+                                     "headers2 = {'Authorization': 'Bearer ' + other} "
+                                     "// communication-contract: allow CM-SIG-001\n")
+            self.assertEqual(["CM-SIG-001"], rules_in(tmp))
+
+
+class Contract(unittest.TestCase):
+    def valid(self, root: Path) -> dict:
+        write(root, "schemas/join.json", json.dumps(SCHEMA))
+        data = build_contract(root)
+        data["service"] = "msr-bot"
+        data["serves"] = [{"action": "mc.join.check.v1", "method": "POST", "path": "/mc/v1/join",
+                           "schema": "schemas/join.json", "max_bytes": 512, "callers": ["msr-velocity"],
+                           "transport": "ssh_tunnel", "transport_reason": "home to ZAP via restricted key",
+                           "state_changing": False}]
+        data["calls"] = [{"service": "analytics", "action": "events.ingest.v1", "on_down": "fail_open",
+                          "reason": "analytics is optional"}]
+        return data
+
+    def save(self, root: Path, data: dict) -> list[str]:
+        write(root, "communication_contract.json", json.dumps(data))
+        return validate_contract(root)
+
+    def test_init_then_declared_links_validate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target, written = write_contract(tmp)
+            self.assertTrue(written)
+            self.assertEqual([], validate_contract(tmp))
+            code, out = run_cli("plan", tmp)
+            self.assertIn("CM-LINK-001", out)
+            self.assertEqual([], self.save(Path(tmp), self.valid(Path(tmp))))
+
+    def test_contract_problems_are_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = self.valid(root)
+            entry = data["serves"][0]
+            entry.update(action="JoinCheck", max_bytes=5_000_000, callers=["msr-bot", "msr-bot"],
+                         transport="ssh_tunnel", transport_reason="")
+            data["serves"].append(dict(entry, path="/mc/v1/join"))
+            data["calls"][0].update(on_down="fail_open", reason="")
+            data["exceptions"] = [{"rule": "CM-NOPE-001", "path": "x"}]
+            data["replay_window_seconds"] = 3600
+            problems = " | ".join(self.save(root, data))
+            for needle in ("area.verb.v1", "max_bytes must be", "lists a service twice", "service itself",
+                           "transport_reason", "declared twice", "reason is required for fail_open",
+                           "known CM rule", "replay_window_seconds"):
+                self.assertIn(needle, problems)
+
+    def test_post_without_body_limit_and_missing_schema(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = self.valid(root)
+            data["serves"][0]["max_bytes"] = 0
+            self.assertTrue(any("carry a body" in p for p in self.save(root, data)))
+            data["serves"][0].update(max_bytes=100, schema="schemas/missing.json")
+            self.assertTrue(any("not found" in p for p in self.save(root, data)))
+            data["serves"][0]["schema"] = "../outside.json"
+            self.assertTrue(any("inside the project" in p for p in self.save(root, data)))
+
+    def test_exempt_contract(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp), "communication_contract.json", json.dumps({"exempt": True, "reason": "CLI only"}))
+            self.assertEqual([], validate_contract(tmp))
+            code, out = run_cli("plan", tmp)
+            self.assertIn("skip", out)
+
+
+class SchemaLint(unittest.TestCase):
+    def test_strict_schema_passes(self) -> None:
+        self.assertEqual([], lint_schema(SCHEMA))
+
+    def test_loose_schemas_are_reported(self) -> None:
+        loose = {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object",
+                 "required": ["missing"],
+                 "properties": {"name": {"type": "string"}, "tags": {"type": "array"},
+                                "any": {"oneOf": []}, "meta": {"type": "object", "additionalProperties": {
+                                    "type": "string", "maxLength": 5}}}}
+        problems = " | ".join(lint_schema(loose))
+        for needle in ("additionalProperties: false", "strings need maxLength", "arrays need maxItems",
+                       "arrays need items", "cannot enforce: oneOf", "needs a type", "'missing' is not in",
+                       "plus maxProperties"):
+            self.assertIn(needle, problems)
+        self.assertTrue(lint_schema({"type": "object"}))  # no $schema
+
+    def test_keyword_set_matches_the_runtime(self) -> None:
+        from jcomm.schema import SUPPORTED as RUNTIME
+        self.assertEqual(RUNTIME, SUPPORTED)
+
+
+class Cli(unittest.TestCase):
+    def test_gate_blocks_high_findings_and_broken_contract(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp), "x.py", "headers.get('X-Caller-Id')\n")
+            code, out = run_cli("gate", tmp, "--all")
+            self.assertEqual(1, code)
+            self.assertIn("CM-ID-001", out)
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp), "communication_contract.json", json.dumps({"schema_version": "1.0"}))
+            code, out = run_cli("gate", tmp, "--all")
+            self.assertEqual(1, code)
+            self.assertIn("contract problem", out)
+
+    def test_gate_ok_and_detect(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp), "x.py", "import httpx\nclient = httpx.AsyncClient()\n")
+            code, out = run_cli("gate", tmp, "--all")
+            self.assertEqual(0, code)
+            code, out = run_cli("detect", tmp)
+            self.assertIn("httpx", out)
+
+    def test_install_skills_into_a_fake_home(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            result = install_skills(home=home, engines=("claude", "codex"))
+            self.assertTrue((home / ".claude" / "skills" / "communication-contract" / "SKILL.md").is_file())
+            text = (home / ".claude" / "CLAUDE.md").read_text(encoding="utf-8")
+            self.assertIn("COMMUNICATION_CONTRACT_BEGIN", text)
+            self.assertEqual("added", result["globals"]["codex"])
+            self.assertEqual("updated", install_skills(home=home, engines=("claude",))["globals"]["claude"])
+
+
+if __name__ == "__main__":
+    unittest.main()
