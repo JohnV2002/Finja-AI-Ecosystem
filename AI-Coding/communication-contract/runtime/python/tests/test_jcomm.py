@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  runtime/python/tests / test_jcomm.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.3.0
+  Version: 0.3.1
   Description: Tests for jcomm: RFC 9421 vector, tampering, replay,
                permissions, schemas and key loading.
 
@@ -262,10 +262,11 @@ class ReceiverFlow(unittest.TestCase):
             self.assertEqual(reason, caught.reason, target)
 
     def test_placeholder_paths_need_a_params_schema(self) -> None:
+        callers = frozenset({"b-c"})
         with self.assertRaises(ValueError):
-            Action("a.get.v1", "GET", "/a/{id}", None, 0, frozenset({"b-c"}))
+            Action("a.get.v1", "GET", "/a/{id}", None, 0, callers)
         with self.assertRaises(ValueError):
-            Action("a.get.v1", "GET", "/a/x{id}", None, 0, frozenset({"b-c"}), PROBE)
+            Action("a.get.v1", "GET", "/a/x{id}", None, 0, callers, PROBE)
 
     def test_from_contract_reads_actions_and_window(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

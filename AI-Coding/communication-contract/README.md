@@ -1,8 +1,9 @@
-# Communication Contract 0.3.0 — Signed, declared service-to-service calls
+# Communication Contract 0.3.1 — Signed, declared service-to-service calls
 
 **Project:** J. Apps - AI-Coding Tooling · **Module:** communication-contract · **Author:** J. Apps (JohnV2002 / Sodakiller1)  
-**Version:** 0.3.0  
+**Version:** 0.3.1  
 **Description:** How J. Apps services talk to each other: declared actions, one key per caller, RFC 9421 signed requests, strict JSON Schemas, size limits, permissions and replay protection.  
+**New in 0.3.1:** CM-SCHEMA-001 trusts files that check every request with a jcomm `Receiver`; smaller helpers (Sonar).  
 **New in 0.3.0:** path placeholders (`/access/{uuid}`) and query parameters checked by `params_schema`, the Java signer (`runtime/java`), refusals with COMM codes.  
 **New in 0.2.0:** engine (`detect`, `init`, `validate`, `scan`, `gate`, `plan`, `preflight`, `install-skills`), CM-* scan rules, the jcomm Python runtime, agent skills.  
 **Copyright:** (c) 2026 J. Apps — Licensed under the MIT License.
