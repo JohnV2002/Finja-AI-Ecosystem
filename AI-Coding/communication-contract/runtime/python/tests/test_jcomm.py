@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  runtime/python/tests / test_jcomm.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.3.1
+  Version: 0.4.0
   Description: Tests for jcomm: RFC 9421 vector, tampering, replay,
                permissions, schemas and key loading.
 

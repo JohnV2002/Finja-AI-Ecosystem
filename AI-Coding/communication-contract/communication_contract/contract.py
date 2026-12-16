@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  communication_contract / contract.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.3.1
+  Version: 0.4.0
   Description: communication_contract.json: create, load, validate and
                derive open migration items (rules C1-C9).
 
@@ -57,10 +57,11 @@ def _service_id(name: str) -> str:
 
 def build_contract(path: str | Path) -> dict[str, Any]:
     profile = detect_project(path)
+    service = _service_id(profile.project_id)
     return {
         "schema_version": SCHEMA_VERSION,
-        "service": _service_id(profile.project_id),
-        "keys": {"provider": "env-transitional", "env_prefix": "JCOMM_KEY_"},
+        "service": service,
+        "keys": {"provider": "openbao", "bao_path": f"comm/{service}", "env_prefix": "JCOMM_KEY_"},
         "replay_window_seconds": 60,
         "serves": [],
         "calls": [],
@@ -262,6 +263,10 @@ def validate_contract(path: str | Path) -> list[str]:
         problems.append(f"keys.provider must be one of {sorted(KEY_PROVIDERS)}")
     if not ENV_PREFIX.fullmatch(_text(keys.get("env_prefix"))):
         problems.append("keys.env_prefix must look like JCOMM_KEY_")
+    if keys.get("provider") == "openbao" and keys.get("bao_path") != f"comm/{service}":
+        problems.append(f"keys.bao_path must be 'comm/{service}' (kv mount secret, one field per caller)")
+    elif keys.get("provider") != "openbao" and "bao_path" in keys:
+        problems.append("keys.bao_path only belongs to provider openbao")
     window = data.get("replay_window_seconds")
     if not isinstance(window, int) or isinstance(window, bool) or not 5 <= window <= 300:
         problems.append("replay_window_seconds must be an integer between 5 and 300")
@@ -279,7 +284,8 @@ def open_items(data: dict[str, Any]) -> list[str]:
         items.append("Declare every action this service serves and calls (CM-LINK-001); "
                      "set exempt with a reason if it talks to no other J. Apps service.")
     if (data.get("keys") or {}).get("provider") == "env-transitional":
-        items.append("Caller keys come from the environment (transitional): move them to OpenBao.")
+        items.append("Caller keys come from the environment (transitional): move them to OpenBao "
+                     "(provider openbao, scripts/comm-keys.sh ensure).")
     for entry in data.get("serves", []) or []:
         if isinstance(entry, dict) and entry.get("transport") not in (None, "tls"):
             items.append(f"{entry.get('action')}: plaintext transport '{entry.get('transport')}' "
