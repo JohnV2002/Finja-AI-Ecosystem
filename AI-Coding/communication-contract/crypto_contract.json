@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0",
+  "profile": "pq-hybrid-2026",
+  "project": {
+    "id": "communication-contract",
+    "languages": [
+      "python"
+    ]
+  },
+  "data": {
+    "customer_data": false,
+    "stores": []
+  },
+  "keys": {
+    "provider": "env-transitional",
+    "kek_env_prefix": "JCRYPTO_KEK_",
+    "rotation_days": 90
+  },
+  "secrets": {
+    "source": "env",
+    "env_files": []
+  },
+  "exceptions": [
+    {
+      "rule": "*",
+      "path": "communication_contract/rules.py",
+      "reason": "Rule definitions contain the very patterns they detect."
+    }
+  ],
+  "scan_exclude": [
+    {
+      "path": "tests",
+      "reason": "Scanner tests contain intentionally insecure sample code."
+    },
+    {
+      "path": "runtime/python/tests",
+      "reason": "Tamper tests build intentionally broken inputs and a fixed test key."
+    }
+  ]
+}

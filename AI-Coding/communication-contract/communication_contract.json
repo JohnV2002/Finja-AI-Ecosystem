@@ -1,0 +1,14 @@
+{
+  "exempt": true,
+  "reason": "Contract tooling and the jcomm library; it serves and calls no J. Apps service itself.",
+  "scan_exclude": [
+    {
+      "path": "tests",
+      "reason": "Scanner tests contain the patterns they detect."
+    },
+    {
+      "path": "communication_contract/rules.py",
+      "reason": "Rule definitions contain the patterns they detect."
+    }
+  ]
+}
