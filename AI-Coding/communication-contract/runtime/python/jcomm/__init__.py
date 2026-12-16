@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  jcomm / __init__.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.3.0
+  Version: 0.3.1
   Description: jcomm, the Python runtime of the Communication Contract:
                signed requests, replay protection, strict schemas.
 
@@ -30,7 +30,7 @@ from .replay import ReplayCache
 from .schema import SchemaError, check_supported, validate
 from .signatures import content_digest, sign_request, signature_base, verify_request
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 
 __all__ = [
     "REASONS", "Accepted", "Action", "Receiver", "Refusal", "ReplayCache", "SchemaError",

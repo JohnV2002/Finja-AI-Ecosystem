@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  communication_contract / schema_lint.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.3.0
+  Version: 0.3.1
   Description: Strictness check for action schemas (rule C5): closed
                objects, bounded strings and arrays, runtime-enforced
                keywords only.

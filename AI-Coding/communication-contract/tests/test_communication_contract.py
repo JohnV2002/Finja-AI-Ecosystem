@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  tests / test_communication_contract.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.3.0
+  Version: 0.3.1
   Description: Tests for the engine: scanner rules, contract validation,
                schema strictness, plan/gate CLI and skill install.
 
@@ -108,6 +108,16 @@ class Scanner(unittest.TestCase):
                                          'var local = "http://127.0.0.1:8787/";\n'
                                          'var ns = "http://www.w3.org/2000/svg";\n')
             self.assertEqual(["CM-SIG-001", "CM-TLS-001"], sorted(rules_in(tmp)))
+
+    def test_jcomm_receiver_counts_as_schema_check(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp), "api.py", "from jcomm import Receiver, Refusal\n"
+                                       "app.router.add_post('/mc/v1/link', self.link)\n"
+                                       "async def link(self, request):\n    body = await request.json()\n")
+            self.assertNotIn("CM-SCHEMA-001", rules_in(tmp))
+            write(Path(tmp), "api.py", "app.router.add_post('/mc/v1/link', self.link)\n"
+                                       "async def link(self, request):\n    body = await request.json()\n")
+            self.assertIn("CM-SCHEMA-001", rules_in(tmp))
 
     def test_middleware_auth_and_test_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

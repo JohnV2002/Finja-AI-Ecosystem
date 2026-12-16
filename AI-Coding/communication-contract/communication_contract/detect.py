@@ -6,10 +6,12 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  communication_contract / detect.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.3.0
+  Version: 0.3.1
   Description: Project detection: languages, HTTP servers and clients,
                contract presence and exemption.
 
+  New in v0.3.1:
+    - directory walk split into a helper
   New in v0.3.0:
     - detection split into small helpers
   New in v0.2.0:
@@ -91,15 +93,16 @@ def _source_files(root: Path):
             entries = list(stack.pop().iterdir())
         except OSError:
             continue
+        stack.extend(entry for entry in entries if entry.is_dir() and _descend(entry))
         for entry in entries:
-            if entry.is_dir():
-                if entry.name not in SKIP and not entry.name.startswith(".") and not entry.is_symlink():
-                    stack.append(entry)
-                continue
-            language = LANGUAGES.get(entry.suffix.lower())
+            language = None if entry.is_dir() else LANGUAGES.get(entry.suffix.lower())
             if language is not None:
                 seen += 1
                 yield language, entry
+
+
+def _descend(entry: Path) -> bool:
+    return entry.name not in SKIP and not entry.name.startswith(".") and not entry.is_symlink()
 
 
 def detect_project(path: str | Path) -> ProjectProfile:

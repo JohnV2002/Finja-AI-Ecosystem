@@ -6,10 +6,12 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  communication_contract / rules.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.3.0
+  Version: 0.3.1
   Description: Scanner rules CM-* for service-to-service code
                (Python, Java, JavaScript/TypeScript, C#).
 
+  New in v0.3.1:
+    - CM-SCHEMA-001 trusts files that check requests with a jcomm Receiver
   New in v0.2.0:
     - CM-AUTH-001/003, CM-ID-001, CM-SCHEMA-001, CM-TLS-001, CM-SIG-001
 
@@ -76,6 +78,8 @@ RULES: tuple[Rule, ...] = (
         re.compile(r"(?:async\s+)?def\s+\w+\([^)]*\b\w+\s*:\s*(?:dict|Dict\[[^\]]*\]|Any)\s*[,)=]"
                    r"|await\s+request\.json\(\)|request\.get_json\(|JSON\.parse\(\s*req\.body"),
         extensions=PY | JS, file_requires=_ROUTE_FILE, unless=re.compile(r"jcomm|validate\(|model_validate"),
+        # A file that runs every request through a jcomm Receiver validated the body already.
+        file_unless=re.compile(r"from\s+jcomm\s+import[^\n]*\bReceiver\b|\.check\(\s*request\.method"),
     ),
     Rule(
         "CM-TLS-001", "medium", "Plain http:// to a host that is not local",
