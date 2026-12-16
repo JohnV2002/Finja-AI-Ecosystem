@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  communication_contract / __main__.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.3.0
+  Version: 0.3.1
   Description: Python module entry point for Communication Contract.
 
   New in v0.2.0:

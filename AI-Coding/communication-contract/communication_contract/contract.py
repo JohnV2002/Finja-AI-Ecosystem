@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  communication_contract / contract.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.3.0
+  Version: 0.3.1
   Description: communication_contract.json: create, load, validate and
                derive open migration items (rules C1-C9).
 

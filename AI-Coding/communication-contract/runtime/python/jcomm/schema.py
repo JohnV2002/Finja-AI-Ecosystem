@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  jcomm / schema.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.3.0
+  Version: 0.3.1
   Description: Strict validator for the JSON Schema subset the contract
                allows (rule C5). Errors name the field, never the value.
 
