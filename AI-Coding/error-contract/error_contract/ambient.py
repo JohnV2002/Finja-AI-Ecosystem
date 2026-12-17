@@ -6,9 +6,13 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  error_contract/ambient.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.5.0
+  Version: 1.6.0
   Description:
     Preflight, baseline gate, session dirty tracking for ambient enforcement.
+
+  New in v1.6.0:
+    • Baseline keys without line numbers; legacy baselines migrate
+    • Exact edited-file matching; a late baseline never absorbs this session
 
   New in v1.4.0:
     • Preflight brief and gate output show scan_exclude counts
@@ -175,10 +179,37 @@ def save_session_state(state: dict[str, Any], session_id: str = "") -> Path:
     return path
 
 
-def finding_key(f: Finding | dict[str, Any]) -> str:
+BASELINE_VERSION = 2
+
+
+def legacy_key(f: Finding | dict[str, Any]) -> str:
+    """Baseline key up to 1.5.0: tied to the line number, so any edit above shifted it."""
     if isinstance(f, Finding):
         return f"{f.rule}|{f.path}|{f.line}|{f.message}"
     return f"{f.get('rule')}|{f.get('path')}|{f.get('line')}|{f.get('message')}"
+
+
+def finding_keys(findings: list[Finding]) -> list[str]:
+    """Line-independent keys: rule, file, normalized code and the occurrence of that code in the file."""
+    seen: dict[str, int] = {}
+    keys: list[str] = []
+    for f in sorted(findings, key=lambda x: (x.path, x.line)):
+        code = " ".join((f.snippet or f.message).split())
+        digest = hashlib.sha256(code.encode("utf-8")).hexdigest()[:16]
+        base = f"{f.rule}|{f.path}|{digest}"
+        seen[base] = seen.get(base, 0) + 1
+        keys.append(f"{base}|{seen[base]}")
+    return keys
+
+
+def keyed(findings: list[Finding]) -> list[tuple[str, Finding]]:
+    ordered = sorted(findings, key=lambda x: (x.path, x.line))
+    return list(zip(finding_keys(ordered), ordered))
+
+
+def finding_key(f: Finding) -> str:
+    """Key of a single finding (first occurrence of its code in the file)."""
+    return finding_keys([f])[0]
 
 
 def baseline_path(root: Path) -> Path:
@@ -186,34 +217,43 @@ def baseline_path(root: Path) -> Path:
 
 
 def load_baseline(root: Path) -> set[str]:
+    """Baseline keys; legacy line-number baselines come back prefixed with 'legacy:'."""
     p = baseline_path(root)
     if not p.is_file():
         return set()
     try:
         data = json.loads(p.read_text(encoding="utf-8-sig"))
-        return set(data.get("keys") or [])
     except (OSError, json.JSONDecodeError):
         return set()
+    keys = set(data.get("keys") or [])
+    if data.get("version") != BASELINE_VERSION:
+        return {f"legacy:{k}" for k in keys}
+    return keys
 
 
-def save_baseline(root: Path, report: ScanReport) -> Path:
-    keys = sorted(finding_key(f) for f in report.findings)
+def _write_baseline(root: Path, prefix: str, keys: list[str]) -> Path:
     p = baseline_path(root)
     p.write_text(
-        json.dumps(
-            {
-                "prefix": report.profile.prefix,
-                "count": len(keys),
-                "keys": keys,
-                "saved_at": time.time(),
-            },
-            indent=2,
-            ensure_ascii=False,
-        )
-        + "\n",
+        json.dumps({"version": BASELINE_VERSION, "prefix": prefix, "count": len(keys),
+                    "keys": sorted(keys), "saved_at": time.time()}, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
     return p
+
+
+def save_baseline(root: Path, report: ScanReport) -> Path:
+    return _write_baseline(root, report.profile.prefix, finding_keys(report.findings))
+
+
+def baseline_debt(root: Path, report: ScanReport) -> set[str]:
+    """Current keys that belong to the baseline; a legacy baseline is migrated on the way."""
+    base = load_baseline(root)
+    pairs = keyed(report.findings)
+    if not any(k.startswith("legacy:") for k in base):
+        return base
+    known = [key for key, f in pairs if f"legacy:{legacy_key(f)}" in base]
+    _write_baseline(root, report.profile.prefix, known)
+    return set(known)
 
 
 def preflight(root: str | Path, *, session_id: str = "", quiet: bool = False) -> dict[str, Any]:
@@ -319,6 +359,11 @@ def preflight(root: str | Path, *, session_id: str = "", quiet: bool = False) ->
     )
 
     # Seed baseline if missing (existing debt becomes baseline, not a gate)
+    if baseline_path(root_p).is_file() and resolved["status"] == "known":
+        try:
+            baseline_debt(root_p, scan_project(root_p, prefix=profile.prefix, include_info=False))
+        except (OSError, ValueError) as exc:
+            brief_lines.append(f"baseline: migration failed ({type(exc).__name__})")
     if not baseline_path(root_p).is_file() and resolved["status"] == "known":
         try:
             report = scan_project(root_p, prefix=profile.prefix, include_info=False)
@@ -383,6 +428,7 @@ def mark_edit(
 
     if tool_name in EDIT_TOOLS or path:
         state["dirty"] = True
+        state["gate_blocks"] = 0  # a new edit earns a fresh gate run
         if path:
             # normalize relative-ish
             p = path.replace("\\", "/")
@@ -395,6 +441,23 @@ def mark_edit(
         save_session_state(state, session_id)
         return {"dirty": True, "tracked": True, "files": state.get("edited_files")}
     return {"dirty": state.get("dirty", False), "tracked": False}
+
+
+def _edited_relative(root: Path, edited: list[str]) -> set[str]:
+    """Edited paths as project-relative POSIX paths; empty and outside paths are dropped."""
+    out: set[str] = set()
+    for raw in edited:
+        text = str(raw or "").strip().replace("\\", "/")
+        if not text:
+            continue
+        path = Path(text)
+        if path.is_absolute() or text.startswith("/"):
+            try:
+                text = path.resolve().relative_to(root).as_posix()
+            except (OSError, ValueError):
+                continue
+        out.add(text[2:] if text.startswith("./") else text)
+    return out
 
 
 def gate(
@@ -442,7 +505,7 @@ def gate(
         same_root = (state.get("workspace_root") or "").replace("\\", "/").lower() == str(
             root_p
         ).replace("\\", "/").lower()
-        if same_root and state.get("preflight", {}).get("prefix"):
+        if same_root and (state.get("preflight") or {}).get("prefix"):
             pref = state["preflight"]["prefix"]
         else:
             try:
@@ -458,41 +521,30 @@ def gate(
     if report.exclusions is not None:
         out["excluded"] = report.exclusions.excluded_count
 
-    # Empty baseline file is valid (0 debt) - only seed when missing on disk
+    edited = _edited_relative(root_p, state.get("edited_files") or [])
+    # Empty baseline file is valid (0 debt). Seeded late (no preflight), it takes only files
+    # this session did not touch: the session's own findings never become baseline debt.
     if not baseline_path(root_p).is_file():
-        save_baseline(root_p, report)
-        out["skipped"] = True
-        out["reason"] = "baseline_seeded"
-        out["existing_debt"] = len(findings)
-        state["dirty"] = False
-        save_session_state(state, session_id)
-        return out
+        _write_baseline(root_p, report.profile.prefix,
+                        [k for k, f in keyed(report.findings) if f.path.replace("\\", "/") not in edited])
+        out["baseline_seeded"] = True
 
-    base = load_baseline(root_p)
-    edited = [e.replace("\\", "/") for e in (state.get("edited_files") or [])]
+    base = baseline_debt(root_p, report)
     new: list[Finding] = []
-    for f in findings:
-        key = finding_key(f)
+    existing = 0
+    for key, f in keyed(findings):
         if key in base:
+            existing += 1
             continue
-        if only_edited and edited:
-            fp = f.path.replace("\\", "/")
-            if not any(
-                fp == e
-                or fp.endswith("/" + e.lstrip("./"))
-                or e.endswith(fp)
-                or fp.endswith(e)
-                or e in fp
-                for e in edited
-            ):
-                continue
+        if only_edited and edited and f.path.replace("\\", "/") not in edited:
+            continue
         new.append(f)
 
-    out["existing_debt"] = sum(1 for f in findings if finding_key(f) in base)
+    out["existing_debt"] = existing
     out["new_findings"] = [f.to_dict() for f in new[:max_report]]
     out["new_count"] = len(new)
     out["prefix"] = report.profile.prefix
-    out["edited_files"] = edited
+    out["edited_files"] = sorted(edited)
 
     if new:
         out["ok"] = False

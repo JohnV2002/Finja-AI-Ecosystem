@@ -6,9 +6,12 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  error_contract/install_skills.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.5.0
+  Version: 1.6.0
   Description:
     Install skills, ALWAYS ACTIVE rules, and lifecycle hooks for agents.
+
+  New in v1.6.0:
+    • Claude Code hooks merged into ~/.claude/settings.json
 
   New in v1.0.0:
     • Production release packaging for public GitHub
@@ -207,6 +210,55 @@ def install_grok_hooks(engine_root: str) -> dict[str, str]:
     dst = hooks_dir / "error-contract.json"
     dst.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     return {"hooks_json": str(dst), "launcher": str(launcher)}
+
+
+CLAUDE_HOOK_EVENTS = (
+    ("SessionStart", "startup|resume|clear|compact", "session_start", 45),
+    ("PostToolUse", "Edit|Write|MultiEdit|NotebookEdit", "post_tool_use", 15),
+    ("Stop", "", "stop", 120),
+)
+
+
+def _claude_hook_command(engine_root: str, arg: str) -> str:
+    if os.name == "nt":
+        launcher = _write_hook_launcher(_home() / ".claude" / "hooks", engine_root)
+        return f'"{launcher}" {arg}'
+    return f'PYTHONPATH="{engine_root}" python3 -m error_contract.hooks_runner {arg}'
+
+
+def install_claude_hooks(engine_root: str) -> dict[str, str]:
+    """Claude Code hooks in ~/.claude/settings.json: preflight, edit marks and the Stop gate.
+
+    Merges into the user's settings: only earlier Error Contract handlers are replaced,
+    every other key and hook stays as it is. A settings file that is not valid JSON is
+    left untouched and reported.
+    """
+    settings = _home() / ".claude" / "settings.json"
+    data: dict[str, Any] = {}
+    if settings.is_file():
+        try:
+            data = json.loads(settings.read_text(encoding="utf-8-sig") or "{}")
+        except json.JSONDecodeError:
+            return {"settings": str(settings), "status": "skipped: settings.json is not valid JSON"}
+    if not isinstance(data, dict):
+        return {"settings": str(settings), "status": "skipped: settings.json is not an object"}
+    hooks = data.setdefault("hooks", {})
+    for event, matcher, arg, timeout in CLAUDE_HOOK_EVENTS:
+        kept = []
+        for group in hooks.get(event) or []:
+            handlers = [h for h in group.get("hooks") or []
+                        if "error-contract-hook" not in str(h.get("command", ""))
+                        and "error_contract.hooks_runner" not in str(h.get("command", ""))]
+            if handlers:
+                kept.append({**group, "hooks": handlers})
+        ours: dict[str, Any] = {"hooks": [{"type": "command", "timeout": timeout,
+                                           "command": _claude_hook_command(engine_root, arg)}]}
+        if matcher:
+            ours = {"matcher": matcher, **ours}
+        hooks[event] = kept + [ours]
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return {"settings": str(settings), "status": "merged"}
 
 
 def install_codex_hooks(engine_root: str) -> dict[str, str]:
@@ -438,6 +490,8 @@ def install_skills(
             results["hooks"]["grok"] = install_grok_hooks(engine_root)
         if "codex" in wanted:
             results["hooks"]["codex"] = install_codex_hooks(engine_root)
+        if "claude" in wanted:
+            results["hooks"]["claude"] = install_claude_hooks(engine_root)
 
     hint = _home() / ".error_contract" / "ENGINE_ROOT.txt"
     hint.parent.mkdir(parents=True, exist_ok=True)
@@ -478,6 +532,7 @@ def format_install(result: dict[str, Any]) -> str:
                 lines.append(f"    {meta}")
         lines.append("  Grok: /hooks -> reload (r) or new session")
         lines.append("  Codex: /hooks -> review & trust Error Contract hooks once")
+        lines.append("  Claude Code: new session (hooks live in ~/.claude/settings.json)")
     if result.get("antigravity"):
         lines.append("")
         lines.append("Antigravity plugin (skill + always-on rule + hooks):")

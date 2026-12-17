@@ -6,9 +6,12 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  error_contract/detect.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.5.0
+  Version: 1.6.0
   Description:
     Detect exception systems and project prefixes in a repository tree.
+
+  New in v1.6.0:
+    • Skip folders count only inside the project; Gradle/Unity output skipped
 
   New in v1.0.0:
     • Production release packaging for public GitHub
@@ -56,6 +59,11 @@ SKIP_DIRS = {
     "target",
     "bin",
     "obj",
+    ".gradle",
+    "out",
+    "Library",
+    "Temp",
+    "Logs",
 }
 
 EXCEPTION_CANDIDATES = (
@@ -78,11 +86,10 @@ def iter_files(root: Path, suffixes: Iterable[str], max_files: int = 8000) -> li
     out: list[Path] = []
     suf = tuple(suffixes)
     for p in root.rglob("*"):
-        if not p.is_file():
+        if p.suffix.lower() not in suf or not p.is_file():
             continue
-        if any(part in SKIP_DIRS for part in p.parts):
-            continue
-        if p.suffix.lower() not in suf:
+        # Only folders inside the project count: a checkout under .../build/ is still scanned.
+        if any(part in SKIP_DIRS for part in p.relative_to(root).parts[:-1]):
             continue
         out.append(p)
         if len(out) >= max_files:

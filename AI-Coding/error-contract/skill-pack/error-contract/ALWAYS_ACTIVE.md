@@ -43,6 +43,10 @@ After meaningful code edits:
 |--------|----------------|------|
 | **Codex** | PostToolUse on `apply_patch` / Edit / Write | **Stop** `{decision:block, reason}` |
 | **Grok** | PostToolUse on write tools | **Stop** block feedback |
+| **Claude Code** | PostToolUse on Edit / Write / MultiEdit | **Stop** `{decision:block, reason}` |
+
+Scanner rules exist for Python, JS/TS, Java, Kotlin and C#. Other languages are
+reported as `language_unchecked`, never as clean: review their error paths by hand.
 
 Manual: `error-contract slap .` / `error-contract gate . --force`
 
@@ -54,6 +58,15 @@ Vendor, obfuscated or intentional-output files go into `scan_exclude` in the
 repo-root `error_contract.json` — each entry `{ "path": "<glob>", "reason": "<why>" }`.
 Entries without a reason are rejected (`invalid_scan_exclude`). Scan/slap print
 every exclusion with its reason. Never exclude own runtime code — fix it.
+
+A single intentional catch gets a reasoned inline exception on its line or the
+line above, in any comment syntax: `error-contract: allow <rule> <reason>`
+(for example `// error-contract: allow empty_catch localStorage is optional in private mode`).
+Without a reason it does not count.
+
+Errors that leave a process (Analytics, webhooks) are **error events**: only
+`code`, `fingerprint`, `affected_file` (project-relative) and `line`.
+`for_dashboard()` stays local: it holds message, context and trace.
 
 ## Completion checklist (code changes only)
 

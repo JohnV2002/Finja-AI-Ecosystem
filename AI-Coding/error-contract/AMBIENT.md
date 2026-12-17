@@ -67,6 +67,8 @@ Creates/updates:
 | `~/.codex/config.toml` | ensures `hooks = true` if missing |
 | `~/.grok/hooks/error-contract.json` | Grok ambient EC hooks |
 | `~/.grok/rules/error-contract.md` | Grok always-on rules |
+| `~/.claude/settings.json` (`hooks`) | Claude Code SessionStart / PostToolUse / Stop, merged next to the user's own hooks |
+| `~/.claude/hooks/error-contract-hook.cmd` | PYTHONPATH launcher (Windows) |
 | `~/.codex/AGENTS.md` + `~/.grok/AGENTS.md` | standing policy |
 
 ### After install (Codex)
@@ -93,6 +95,14 @@ Stop (turn end) -> if dirty -> gate (new findings vs baseline on edited files)
 ```
 
 Baseline: first scan seeds `.error_contract/baseline.json` so old debt does not block every task.
+Since 1.6.0 its keys hold rule, file, a hash of the code and its occurrence, not the
+line number: an edit above old debt no longer turns it into a "new" finding. Line-based
+baselines from 1.5.0 and earlier migrate at the next preflight or gate. A baseline
+seeded late by the gate only takes files this session did not edit.
+
+Failure handling: if the gate itself crashes, the Stop hook blocks once with the error
+type; with `stop_hook_active` set it lets the agent go. After three blocks without a new
+edit the hook stands down (loop guard); every new edit resets that count.
 
 ---
 
