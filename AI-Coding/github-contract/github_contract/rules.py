@@ -6,9 +6,12 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  github-contract / rules
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.4.0
+  Version: 1.4.1
   Description: Leak rules: secrets, provider tokens, credentials in URLs,
                private machine paths, LAN addresses and host names.
+
+  New in v1.4.1:
+    • String escapes such as e:\n are no longer read as drive paths
 
   New in v1.4.0:
     - Secret rules aligned with the Crypto Contract (CC-KEY-001..004):
@@ -79,8 +82,9 @@ SECRET_RULES: tuple[LeakRule, ...] = (
 )
 
 PRIVATE_PATH = re.compile(
-    r"(?i)(?<![A-Z0-9])[A-Z]:[\\/]"  # drive letter paths
-    r"|\\\\[A-Z0-9._-]+[\\/]"  # UNC shares
+    # drive letter paths; "e:\n" in a string literal is an escape, not a path
+    r"(?i)(?<![A-Z0-9_])[A-Z]:(?:/|\\\\|\\(?![nrt](?:[\s\"'\\]|$)))[\w.$~-]"
+    r"|\\\\[A-Z0-9._-]+[\\/]+[\w$.-]"  # UNC shares: \\host\share
     r"|(?<![A-Z0-9:/.])/(?:users|home)/[A-Z0-9._-]+(?:[\\/]|$)"  # home directories
 )
 LAN_ADDRESS = re.compile(

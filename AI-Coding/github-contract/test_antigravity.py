@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  test_antigravity.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.4.0
+  Version: 1.4.1
   Description:
     Kimi and Antigravity installs, Antigravity hook payloads.
 
