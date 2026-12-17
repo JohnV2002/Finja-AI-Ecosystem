@@ -10,7 +10,7 @@ metadata:
   short-description: "Signed, declared and schema-checked service-to-service calls"
 ---
 
-<!-- Communication Contract skill · J. Apps · Version 0.4.0 · MIT -->
+<!-- Communication Contract skill · J. Apps · Version 0.6.0 · MIT -->
 
 # Communication Contract
 
@@ -50,6 +50,15 @@ new and changed links comply immediately; old links migrate when touched.
 - **Retries** reuse the same body and get a fresh signature; state-changing
   actions are idempotent by a message ID in the body.
 - **Logging:** caller, action, verdict. Never bodies, keys or signatures.
+- **Endpoints:** declare every listening port in `listen` (`port`, `scope`
+  loopback / container_network / lan / public, `reason` unless loopback) and
+  call `check_bind(root, host, port)` before listening. Compose files publish
+  loopback ports only as `127.0.0.1:<port>:<port>`. Each call names its URL
+  variable in `calls[].endpoint_env` and reads it with `call_endpoint`; URLs
+  are runtime configuration, never committed.
+- **Analytics:** while the project's analytics is on, pass its sender's
+  `enqueue` as `Receiver(observer=..., project_id=...)` and record outgoing
+  calls with `call_event`. Off means no observer and no extra work.
 
 ## Java and other languages
 

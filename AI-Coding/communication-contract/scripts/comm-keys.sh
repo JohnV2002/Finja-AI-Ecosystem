@@ -3,7 +3,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/communication-contract / scripts/comm-keys.sh
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.5.0
+# Version: 0.6.0
 # Description: Caller keys in OpenBao (keys.provider = openbao): create, rotate, list and
 #   hand them to a pipe. OpenBao is the only source; hosts get rendered copies.
 # New in v0.4.0: first version.

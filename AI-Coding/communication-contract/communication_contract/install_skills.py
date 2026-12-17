@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  communication_contract / install_skills.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.5.0
+  Version: 0.6.0
   Description: Install Communication Contract skills and always-active agent rules.
 
   New in v0.2.0:

@@ -1,8 +1,9 @@
-# Communication Contract 0.5.0 — Design
+# Communication Contract 0.6.0 — Design
 
 **Project:** J. Apps - AI-Coding Tooling · **Module:** communication-contract · **Author:** J. Apps (JohnV2002 / Sodakiller1)  
-**Version:** 0.5.0  
+**Version:** 0.6.0  
 **Description:** How J. Apps services talk to each other: declared links, service identities, signed requests, schemas, size limits, permissions and replay protection.  
+**New in 0.6.0:** C12 endpoint control and C13 analytics events.  
 **New in 0.2.0:** decisions recorded, engine and jcomm runtime shipped (see README).  
 **New in 0.1.0:** first design draft (Security Era phase 5), inventory of today's links.  
 **Copyright:** (c) 2026 J. Apps — Licensed under the MIT License.
@@ -98,6 +99,20 @@ platform's standard library; keys from OpenBao.
 **C11 — Logging.** Log message ID, caller, action and verdict. Never bodies,
 tokens or signatures.
 
+**C12 — Endpoint control.** A receiver declares every port it listens on in
+`listen`, with a scope (`loopback`, `container_network`, `lan`, `public`; all but
+loopback with a reason). Each served action runs on a declared port no wider than
+its transport allows. jcomm `check_bind` refuses to start an undeclared listener
+(COMM-110); the engine checks compose files for undeclared or widened published
+ports. Callers name the runtime variable with the receiver's URL in
+`calls[].endpoint_env`; `call_endpoint` accepts https, plain http only to loopback
+or a container service name, and no credentials, query or fragment in the URL.
+
+**C13 — Analytics.** Verdicts, refusals and latency become Analytics Contract
+events (`comm.request` at the receiver, `comm.call` at the caller) through the
+project's own sender. Refusals reuse their COMM code as the error code. No
+observer, no events and no extra work; a failing observer never changes a verdict.
+
 ## 4. Engine (planned, same shape as the other contracts)
 
 `communication-contract detect | init | validate | plan | gate`, plus scan rules:
@@ -112,6 +127,8 @@ tokens or signatures.
 | CM-SIZE-001 | no body size limit |
 | CM-TLS-001 | `http://` to a host that is not local |
 | CM-SHARED-001 | one credential name used by more than one caller (contract level) |
+| CM-PORT-001/002 | compose file publishes an undeclared port, or wider than its scope |
+| CM-PORT-003, CM-ENDPOINT-001 | served action without a declared port; call without `endpoint_env` (contract level) |
 
 Runtime helpers: Python `jcomm` (sign, verify, replay cache, schema check), a
 Java reference class for the MSR plugins, JS later.
@@ -143,7 +160,9 @@ fire-and-forget and low risk).
 2. ✅ 0.2.0 — engine (contract file, validate, scan rules, skill text) and the `jcomm` Python runtime.
 3. ✅ 0.3.0 — path parameters (`params_schema`), Java signer for the MSR plugins, COMM codes.
 4. ✅ 0.4.0 — keys in OpenBao (`secret/comm/<receiver>`), made and piped by `scripts/comm-keys.sh`.
-5. Pilot link, then every other link when its project is worked on — the same
+5. ✅ Pilot link live 2026-12-17 (MSR plugins → MSR bot).
+6. ✅ 0.6.0 — endpoint control (C12) and analytics events (C13).
+7. Every other link when its project is worked on — the same
    "no legacy baseline, migrate when touched" rule as the Crypto Contract.
 
 ## License
