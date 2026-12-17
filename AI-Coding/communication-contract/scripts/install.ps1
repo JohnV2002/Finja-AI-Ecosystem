@@ -2,17 +2,18 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/communication-contract / scripts/install.ps1
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.4.0
+# Version: 0.5.0
 # Description: Install Communication Contract (engine copy, CLI, skills).
+# New in v0.5.0: Grok and Antigravity by default; missing apps are skipped.
 # New in v0.2.0: Engine copy, CLI, skills for the selected engines.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.
 # ============================================================================
 #
 # Usage (from a normal PowerShell, not from inside an agent sandbox):
 #   powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
-#   powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -Engines claude,codex,kimi,grok
+#   powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -Engines claude,codex
 param(
-    [string[]]$Engines = @('claude', 'codex', 'kimi')
+    [string[]]$Engines = @('claude', 'codex', 'grok', 'kimi', 'antigravity')
 )
 $ErrorActionPreference = 'Stop'
 $source = Split-Path -Parent $PSScriptRoot
@@ -34,4 +35,4 @@ try {
 } finally { Pop-Location }
 
 python -m communication_contract --version
-Write-Host 'DONE - restart Kimi Desktop and open new Claude/Codex sessions.'
+Write-Host 'DONE - apps that are not installed were skipped; restart Kimi Desktop and Antigravity, open new Claude/Codex/Grok sessions.'

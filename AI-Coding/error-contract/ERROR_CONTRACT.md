@@ -1,7 +1,7 @@
-# Error Contract v1.4.0 — Standing Rules
+# Error Contract v1.5.0 — Standing Rules
 
 **Project:** J. Apps - AI-Coding Tooling
-**Version:** 1.4.0
+**Version:** 1.5.0
 
 > Goal: projects do not end in `print(e)` / bare catch-alls.  
 > Same engine; project-specific prefixes; **global unique numbers per prefix**.

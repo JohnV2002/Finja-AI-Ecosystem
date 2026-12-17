@@ -14,7 +14,7 @@ metadata:
 Project: J. Apps - AI-Coding Tooling
 Module: crypto-contract / skill-pack / SKILL.md
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 0.6.0
+Version: 0.7.0
 Description: Agent procedure for the Crypto Contract.
 New in v0.1.0: First skill.
 Copyright (c) 2026 J. Apps - Licensed under the MIT License.

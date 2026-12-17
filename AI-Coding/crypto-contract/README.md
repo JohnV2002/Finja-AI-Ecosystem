@@ -1,10 +1,11 @@
-# Crypto Contract 0.6.0 — Security Era Plan and Engine
+# Crypto Contract 0.7.0 — Security Era Plan and Engine
 
 **Project:** Finja AI Ecosystem  
 **Module:** AI-Coding / Crypto Contract  
 **Author:** J. Apps (JohnV2002 / Sodakiller1)  
-**Version:** 0.6.0  
+**Version:** 0.7.0  
 **Description:** Architecture, decisions and the phase 1 engine of the J. Apps Security Era (roadmap Phase 4).  
+**New in 0.7.0:** `install-skills` also serves Antigravity (global plugin with skill and always-on rule); Grok, Kimi and Antigravity are default engines, apps that are not installed are skipped.  
 **New in 0.6.0:** data lifecycle per store (`retention_days`/`until`, `erasure`, `backup_days`) in `crypto_contract.json`, checked by `validate`, listed by `plan`/`preflight`, asked for by the skill.  
 **New in 0.5.0:** `infra/trust-vm/firewall-hosts.sh` (SSH and OpenBao only from named hosts, auto-rollback) and Sir Fisholot transport — `infra/fisholot/` (trust VM mixer as forced SSH command writing to `/dev/random` without credit, watch VM feeder pulling the phone's spool over ADB/WLAN). Fully optional.  
 **New in 0.4.0:** `infra/docker-vm/japps-images` — image pins of the deployed projects for Flare's update watch, behind a narrow sudo rule (image lines only).  

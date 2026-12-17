@@ -1,7 +1,7 @@
-# Communication Contract 0.4.0 — Design
+# Communication Contract 0.5.0 — Design
 
 **Project:** J. Apps - AI-Coding Tooling · **Module:** communication-contract · **Author:** J. Apps (JohnV2002 / Sodakiller1)  
-**Version:** 0.4.0  
+**Version:** 0.5.0  
 **Description:** How J. Apps services talk to each other: declared links, service identities, signed requests, schemas, size limits, permissions and replay protection.  
 **New in 0.2.0:** decisions recorded, engine and jcomm runtime shipped (see README).  
 **New in 0.1.0:** first design draft (Security Era phase 5), inventory of today's links.  

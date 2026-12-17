@@ -3,7 +3,7 @@
 Project: J. Apps - AI-Coding Tooling
 Module: AI-Coding/crypto-contract / infra/watch-vm/relay/relay.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 0.6.0
+Version: 0.7.0
 Description: Transitional TCP relay between the old Docker host and the watch VM.
   Keeps old in-network service addresses working after a service moved, so senders
   need no change until they move themselves.

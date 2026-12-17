@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  error_contract/install_skills.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.4.0
+  Version: 1.5.0
   Description:
     Install skills, ALWAYS ACTIVE rules, and lifecycle hooks for agents.
 
@@ -26,6 +26,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -46,12 +47,38 @@ def _home() -> Path:
     return Path.home()
 
 
+ENGINES = ("grok", "codex", "claude", "kimi", "antigravity")
+# Antigravity tool names for file edits (write_to_file, replace_file_content, ...)
+AGY_EDIT_MATCHER = ".*(write|edit|replace|patch|code_action).*"
+
+
+def _kimi_skills_root() -> Path:
+    """Kimi Desktop: its Kimi Code runtime loads this folder (extra_skill_dirs)."""
+    appdata = os.environ.get("APPDATA") or str(_home() / "AppData" / "Roaming")
+    return Path(appdata) / "kimi-desktop" / "daimon-share" / "daimon" / "skills"
+
+
+def _antigravity_config() -> Path:
+    """Antigravity global customization root (plugins/<name>/ with rules, skills, hooks)."""
+    return _home() / ".gemini" / "config"
+
+
 def target_dirs() -> dict[str, Path]:
     return {
         "grok": _home() / ".grok" / "skills" / "error-contract",
         "codex": _home() / ".codex" / "skills" / "error-contract",
         "claude": _home() / ".claude" / "skills" / "error-contract",
+        "kimi": _kimi_skills_root() / "error-contract",
     }
+
+
+def _engine_missing(name: str) -> bool:
+    """Optional desktop engines are skipped when the app is not installed."""
+    if name == "kimi":
+        return not _kimi_skills_root().parent.is_dir()
+    if name == "antigravity":
+        return not _antigravity_config().parent.is_dir()
+    return False
 
 
 def _copy_tree(src: Path, dst: Path) -> list[str]:
@@ -310,6 +337,40 @@ def install_codex_hooks(engine_root: str) -> dict[str, str]:
     }
 
 
+def install_antigravity(engine_root: str, block: str, hooks: bool) -> dict[str, str]:
+    """One global Antigravity plugin: skill, always-on rule (rules/AGENTS.md) and hooks.json.
+
+    Antigravity hooks read camelCase JSON on stdin; hooks_runner detects that shape.
+    """
+    plugin = _antigravity_config() / "plugins" / "error-contract"
+    if plugin.exists():
+        shutil.rmtree(plugin)
+    skill = plugin / "skills" / "error-contract"
+    _copy_tree(SKILL_SRC, skill)
+    (skill / "ENGINE_ROOT.txt").write_text(engine_root + "\n", encoding="utf-8")
+    (plugin / "rules").mkdir(parents=True)
+    (plugin / "rules" / "AGENTS.md").write_text(block, encoding="utf-8")
+    (plugin / "plugin.json").write_text(
+        json.dumps({"name": "error-contract", "author": "J. Apps"}, indent=2) + "\n", encoding="utf-8"
+    )
+    out = {"plugin": str(plugin)}
+    if hooks:
+        launcher = _write_hook_launcher(plugin / "hooks", engine_root)
+        data = {
+            "error-contract": {
+                "SessionStart": [{"type": "command", "command": f'"{launcher}" session_start', "timeout": 30}],
+                "PostToolUse": [{
+                    "matcher": AGY_EDIT_MATCHER,
+                    "hooks": [{"type": "command", "command": f'"{launcher}" post_tool_use', "timeout": 10}],
+                }],
+                "Stop": [{"type": "command", "command": f'"{launcher}" stop', "timeout": 120}],
+            }
+        }
+        (plugin / "hooks.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        out["hooks_json"] = str(plugin / "hooks.json")
+    return out
+
+
 def install_skills(
     *,
     engines: list[str] | None = None,
@@ -325,12 +386,17 @@ def install_skills(
 
     engine_root = str(Path(engine_root or PLUGIN_ROOT).resolve())
     wanted = set(engines or ["grok", "codex", "claude"])
+    unknown = sorted(wanted - set(ENGINES))
+    if unknown:
+        raise ValueError(f"Unknown engines: {', '.join(unknown)} (choose from {', '.join(ENGINES)})")
     results: dict[str, Any] = {
         "engine_root": engine_root,
         "skills": {},
         "globals": {},
         "always_active": always_active,
+        "skipped": sorted(name for name in wanted if _engine_missing(name)),
     }
+    wanted -= set(results["skipped"])
 
     targets = target_dirs()
     for name, dst in targets.items():
@@ -360,6 +426,10 @@ def install_skills(
         always_copy.write_text(block, encoding="utf-8")
         results["always_active_file"] = str(always_copy)
 
+    if "antigravity" in wanted:
+        results["antigravity"] = install_antigravity(
+            engine_root, always_active_block(engine_root), hooks=install_hooks
+        )
     if install_rules and ("grok" in wanted or "claude" in wanted):
         results["rules"] = install_grok_rules(engine_root)
     if install_hooks:
@@ -408,6 +478,14 @@ def format_install(result: dict[str, Any]) -> str:
                 lines.append(f"    {meta}")
         lines.append("  Grok: /hooks -> reload (r) or new session")
         lines.append("  Codex: /hooks -> review & trust Error Contract hooks once")
+    if result.get("antigravity"):
+        lines.append("")
+        lines.append("Antigravity plugin (skill + always-on rule + hooks):")
+        for k, v in result["antigravity"].items():
+            lines.append(f"  {k}: {v}")
+    if result.get("skipped"):
+        lines.append("")
+        lines.append("Skipped (app not installed): " + ", ".join(result["skipped"]))
     lines.append("")
     lines.append("Ambient CLI: error-contract preflight . | gate . | slap .")
     return "\n".join(lines) + "\n"

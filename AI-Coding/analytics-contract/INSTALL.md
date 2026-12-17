@@ -1,7 +1,7 @@
-# Analytics Contract v1.1.0 — Install Guide
+# Analytics Contract v1.2.0 — Install Guide
 
 **Project:** J. Apps - AI-Coding Tooling
-**Version:** 1.1.0
+**Version:** 1.2.0
 
 From this module:
 
@@ -17,7 +17,7 @@ python -m analytics_contract install-skills
 analytics-contract --version
 ```
 
-This installs the skill and always-active rules for Codex, Grok and Claude. Open
+This installs the skill and always-active rules for Codex, Grok, Claude, Kimi Desktop and Antigravity (apps that are not installed are skipped). Open
 a new agent session after installation. Project analytics still remains disabled
 until its `analytics_contract.json` explicitly sets `analytics.enabled` to true.
 

@@ -1,8 +1,8 @@
-# 🛡️ GitHub Contract v1.2.0
+# 🛡️ GitHub Contract v1.3.0
 
 *Your code goes public without taking your PC with it.*
 
-[![Version](https://img.shields.io/badge/version-1.2.0-blue.svg)](../../README.md)
+[![Version](https://img.shields.io/badge/version-1.3.0-blue.svg)](../../README.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-yellow.svg)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](../../LICENSE)
 
@@ -92,14 +92,14 @@ The complete setup and update flow lives in [`INSTALL.md`](INSTALL.md).
 ```text
 github-contract detect .
 github-contract preflight .
-github-contract scan . --version 1.2.0
-github-contract check-version . --version 1.2.0
+github-contract scan . --version 1.3.0
+github-contract check-version . --version 1.3.0
 ```
 
 Generate a header when a new file joins a module:
 
 ```text
-github-contract header --kind html --version 1.2.0 \
+github-contract header --kind html --version 1.3.0 \
   --project "Finja - Twitch Interactivity Suite" \
   --title "Finja Overlay" --module "finja-chat / overlay.html" \
   --description "OBS browser source"
@@ -137,6 +137,11 @@ the public repository.
 ---
 
 ## 📋 Version History
+
+### v1.3.0
+
+- `install-skills` also serves Kimi Desktop (skill folder) and Antigravity (global plugin with skill, always-on rule, SessionStart/Stop hooks). Default engines: grok, codex, claude, kimi, antigravity; apps that are not installed are skipped.
+- The hook runner answers Antigravity in its own format and never blocks a cancelled turn.
 
 ### v1.2.0
 
