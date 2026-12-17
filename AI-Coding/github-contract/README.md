@@ -1,8 +1,8 @@
-# 🛡️ GitHub Contract v1.3.0
+# 🛡️ GitHub Contract v1.4.0
 
 *Your code goes public without taking your PC with it.*
 
-[![Version](https://img.shields.io/badge/version-1.3.0-blue.svg)](../../README.md)
+[![Version](https://img.shields.io/badge/version-1.4.0-blue.svg)](../../README.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-yellow.svg)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](../../LICENSE)
 
@@ -26,7 +26,10 @@ the coding agent how to fix them without flattening Finja's personality.
 - **Per-file history:** Each file may describe its own `New in` changes while
   still sharing the module version.
 - **No private machine leaks:** Absolute Windows/macOS/Linux user paths, UNC
-  shares, private LAN addresses, tokens and connection strings are flagged.
+  shares, private LAN and VPN addresses (incl. CGNAT and IPv6 ULA), LAN host
+  names, provider tokens, private keys, credentials in URLs, secret assignments
+  and committed `.env` files are flagged. The secret rules mirror the Crypto
+  Contract's CC-KEY rules; reports mask the secret value.
 - **Finja HTML is understood:** Existing `<!-- ... -->` ecosystem banners are
   first-class headers, including Finja's established author format.
 - **Agent guardrails:** Session preflight and stop hooks keep the policy active
@@ -92,18 +95,22 @@ The complete setup and update flow lives in [`INSTALL.md`](INSTALL.md).
 ```text
 github-contract detect .
 github-contract preflight .
-github-contract scan . --version 1.3.0
-github-contract check-version . --version 1.3.0
+github-contract gate .                      # changed files only (git); --all for everything
+github-contract scan . --version 1.4.0
+github-contract check-version . --version 1.4.0
 ```
 
 Generate a header when a new file joins a module:
 
 ```text
-github-contract header --kind html --version 1.3.0 \
+github-contract header --kind html --version 1.4.0 \
   --project "Finja - Twitch Interactivity Suite" \
   --title "Finja Overlay" --module "finja-chat / overlay.html" \
   --description "OBS browser source"
 ```
+
+Header kinds: `py`, `bat`, `html`, `hash` (sh, ps1, yaml, toml, properties),
+`slash` (js, ts, java, kt, gradle, cs, go, rs), `dash` (sql, lua), `block` (css, c).
 
 The scan returns findings with file, line, severity and a concrete repair hint.
 It must be run from the module root so version boundaries stay meaningful.
@@ -120,6 +127,45 @@ Which files are scanned:
   archives, executables, PDFs, media, databases) and any file with a NUL byte in
   its first 8 KB are skipped. The scan output says how many were skipped.
 
+## 🧾 Rules
+
+| Rule | Severity | Finds |
+|------|----------|-------|
+| `private_key_block`, `provider_token`, `oauth_password`, `bearer_literal` | critical | key material and provider tokens (AWS, GitHub, Slack, OpenAI, Anthropic, Discord, Google, GitLab, Hugging Face) |
+| `url_credentials`, `hardcoded_secret`, `env_secret` | critical | `scheme://user:pass@`, `password = "…"`, `API_KEY=…` (placeholders and runtime lookups pass) |
+| `env_file_committed` | critical | a `.env` that is tracked or not ignored (`.env.example` is fine) |
+| `version_drift`, `manifest_version_drift`, `version_inconsistent` | critical | headers or pyproject / Cargo / package.json / Gradle versions that differ |
+| `private_path`, `lan_address` | high | drive, UNC and home paths; LAN / VPN addresses |
+| `missing_header`, `header_missing_version` | high | source file without the ecosystem banner or its Version |
+| `invalid_config`, `invalid_scan_exclude`, `invalid_exceptions` | high | `github_contract.json` broken, or an entry without a reason |
+| `lan_host` | medium | `.lan`, `.local`, `.internal`, `.home.arpa` names |
+| `unreadable_file`, `large_file_skipped` | medium | files that could not be checked (never hidden) |
+| `readme_missing_*` | medium / low | License heading or MIT, Support heading or contact, version in the title |
+
+### Exceptions — always with a reason
+
+`github_contract.json` in the module root:
+
+```json
+{
+  "scan_exclude": [{"path": "vendor/**", "reason": "third-party code"}],
+  "exceptions": [{"rule": "lan_address", "path": "tests/test_net.py", "reason": "classifier fixtures"}]
+}
+```
+
+Inline, on the line or the comment line above it:
+`# github-contract: allow lan_address fixture for the LAN classifier`.
+Entries and allows without a reason are ignored (and reported).
+
+### Gate and hooks
+
+`gate` reports only files changed against `HEAD` plus untracked ones, so old
+debt does not block new work; `scan` and `gate --all` show everything. The Stop
+hook (Codex, Grok, Antigravity) uses the same gate and blocks on **every**
+critical or high finding. If the scanner itself fails, it blocks once with the
+error type instead of passing silently. CI (`.github/workflows/github-contract.yml`)
+runs the tests and scans this module on every change.
+
 ---
 
 ## 📁 Project Structure
@@ -129,7 +175,8 @@ Which files are scanned:
 | `github_contract/` | Detection, scanning, headers, CLI and lifecycle hooks |
 | `skill-pack/` | Installed skill and always-active agent policy |
 | `scripts/` | Windows and Unix installers |
-| `test_scanner.py` | Regression tests for headers and leak detection |
+| `test_scanner.py`, `test_rules.py` | Regression tests for every rule, the gate and the Stop hook |
+| `github_contract.json` | This module's own reasoned exclusions |
 
 Machine-specific installation state belongs in `~/.github_contract/`, never in
 the public repository.
@@ -137,6 +184,21 @@ the public repository.
 ---
 
 ## 📋 Version History
+
+### v1.4.0
+
+Phase 6 Contract Inspection fixes:
+
+- Secret rules aligned with the Crypto Contract: provider tokens, every private key block, credentials in any URL scheme, unquoted `.env` secrets, committed `.env` files. Placeholders are judged by the value; a word like "example" elsewhere on the line no longer hides a secret. Snippets mask the secret.
+- CGNAT / Tailscale, IPv6 ULA and link-local addresses, LAN host names.
+- `github_contract.json` (`scan_exclude`, `exceptions`) and inline allows, each with a reason.
+- Folders named `cache` or `gallery` are scanned again.
+- Package versions in pyproject, Cargo, package.json, gradle.properties and build.gradle(.kts) take part in the version check.
+- Kotlin, Gradle, properties, mjs/cjs, scss, sql, lua, gd, swift, dart, rb need headers; new header kinds `hash`, `slash`, `dash`, `block`.
+- UTF-16 files are read; unreadable and oversized files are reported instead of counted as binary.
+- README: real License / Support headings and the version in the title.
+- `gate` (changed files); the Stop hook blocks on every critical/high finding and on scanner failure (once).
+- Tests for every rule and a CI workflow.
 
 ### v1.3.0
 

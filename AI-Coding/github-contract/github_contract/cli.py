@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  github-contract / cli
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.3.0
+  Version: 1.4.0
   Description: CLI for detect, scan, check-version, preflight, install-skills.
 
   New in v1.2.0:
@@ -39,13 +39,15 @@ from pathlib import Path
 from . import __version__
 from .detect import detect_module
 from .headers import (
+    COMMENT_STYLES,
+    build_comment_header,
     build_batch_header,
     build_html_header,
     build_python_header,
     build_readme_footer,
 )
 from .install_skills import format_install, install_skills
-from .scanner import format_findings, scan_module
+from .scanner import changed_files, format_findings, scan_module
 
 
 def _print(msg: str) -> None:
@@ -101,6 +103,21 @@ def cmd_scan(args: argparse.Namespace) -> int:
     return 1 if bad else 0
 
 
+def cmd_gate(args: argparse.Namespace) -> int:
+    files = None if args.all else changed_files(args.path)
+    prof, findings = scan_module(args.path, expected_version=args.version or "", only=files)
+    bad = [f for f in findings if f.severity in {"critical", "high"}]
+    scope = "all files" if files is None else f"{len(files)} changed file(s)"
+    _print(f"=== GitHub Contract gate ({scope}) ===")
+    _print(f"Module : {prof.module_name}  version={prof.declared_version or '-'}")
+    if bad:
+        _print(format_findings(bad, max_n=args.max))
+        _print(f"BLOCKED: {len(bad)} critical/high finding(s).")
+        return 1
+    _print(f"OK ({len(findings)} lower finding(s)).")
+    return 0
+
+
 def cmd_check_version(args: argparse.Namespace) -> int:
     ver = args.version or ""
     prof, findings = scan_module(args.path, expected_version=ver)
@@ -151,6 +168,9 @@ def cmd_header(args: argparse.Namespace) -> int:
         _print(build_batch_header(title=title, version=ver, description=desc, new_in=new_in or None, project=args.project))
     elif kind == "html":
         _print(build_html_header(title=title, version=ver, description=desc, new_in=new_in or None, project=args.project))
+    elif kind in COMMENT_STYLES:
+        _print(build_comment_header(style=kind, title=title, module=module, version=ver, description=desc,
+                                    new_in=new_in or None, project=args.project))
     elif kind == "readme-footer":
         _print(build_readme_footer(args.license_path))
     else:
@@ -196,6 +216,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--max", type=int, default=60)
     s.set_defaults(func=cmd_scan)
 
+    g = sub.add_parser("gate", help="Fail on critical/high findings in changed files (git) or all files")
+    add_path(g)
+    g.add_argument("--version", default="", help="Expected module version")
+    g.add_argument("--all", action="store_true", help="Gate every file, not only changed ones")
+    g.add_argument("--max", type=int, default=60)
+    g.set_defaults(func=cmd_gate)
+
     cv = sub.add_parser("check-version", help="Only version unity check")
     add_path(cv)
     cv.add_argument("--version", default="", help="Expected version")
@@ -206,7 +233,9 @@ def build_parser() -> argparse.ArgumentParser:
     pf.set_defaults(func=cmd_preflight)
 
     h = sub.add_parser("header", help="Print a standard header template")
-    h.add_argument("--kind", choices=["py", "bat", "html", "readme-footer"], default="py")
+    h.add_argument("--kind", choices=["py", "bat", "html", "hash", "slash", "dash", "block", "readme-footer"],
+                   default="py", help="hash: sh/ps1/yaml/toml/properties; slash: js/ts/java/kt/gradle/cs/go/rs; "
+                                      "dash: sql/lua; block: css/c")
     h.add_argument("--version", required=True, help="Module version e.g. 1.0.0")
     h.add_argument("--title", default="")
     h.add_argument("--module", default="")

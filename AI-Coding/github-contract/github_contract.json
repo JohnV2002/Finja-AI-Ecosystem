@@ -1,0 +1,13 @@
+{
+  "scan_exclude": [
+    {
+      "path": "github_contract/rules.py",
+      "reason": "Leak rule definitions contain the patterns they detect."
+    },
+    {
+      "path": "test_*.py",
+      "reason": "Regression tests carry fake secrets, paths and LAN addresses on purpose."
+    }
+  ],
+  "exceptions": []
+}
