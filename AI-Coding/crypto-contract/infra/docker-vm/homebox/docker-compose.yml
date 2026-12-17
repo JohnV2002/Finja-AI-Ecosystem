@@ -2,7 +2,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/docker-vm/homebox/docker-compose.yml
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.6.0
+# Version: 0.7.0
 # Description: Homebox (home inventory) on the workload VM, image pinned by digest, no registration.
 # New in v0.2.0: first version (Security Era phase 3b); port bound to HOMEBOX_BIND (host config).
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.

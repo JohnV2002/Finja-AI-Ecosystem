@@ -17,11 +17,11 @@ README, installation guide, engine and tests one level below it.
 
 | Contract | Version | Purpose | Documentation |
 |----------|---------|---------|---------------|
-| Error Contract | 1.3.2 | Structured error namespaces, public code legends, local implementations and baseline-aware gates | [Open README](error-contract/README.md) |
-| GitHub Contract | 1.1.1 | Project-native headers, module-wide versions, README completeness and leak prevention | [Open README](github-contract/README.md) |
-| Analytics Contract | 1.1.0 | Opt-in, fail-silent analytics, canonical Python sender and Flare onboarding block | [Open README](analytics-contract/README.md) |
-| Crypto Contract | 0.6.0 | Post-quantum hybrid crypto profile, `jcrypto` runtime, scanner, value-free secrets audit, data lifecycle per store | [Open README](crypto-contract/README.md) |
-| Communication Contract | 0.4.0 | Declared service-to-service actions, RFC 9421 signed requests (`jcomm`), strict schemas, replay protection | [Open README](communication-contract/README.md) |
+| Error Contract | 1.5.0 | Structured error namespaces, public code legends, local implementations and baseline-aware gates | [Open README](error-contract/README.md) |
+| GitHub Contract | 1.3.0 | Project-native headers, module-wide versions, README completeness and leak prevention | [Open README](github-contract/README.md) |
+| Analytics Contract | 1.2.0 | Opt-in, fail-silent analytics, canonical Python sender and Flare onboarding block | [Open README](analytics-contract/README.md) |
+| Crypto Contract | 0.7.0 | Post-quantum hybrid crypto profile, `jcrypto` runtime, scanner, value-free secrets audit, data lifecycle per store | [Open README](crypto-contract/README.md) |
+| Communication Contract | 0.5.0 | Declared service-to-service actions, RFC 9421 signed requests (`jcomm`), strict schemas, replay protection | [Open README](communication-contract/README.md) |
 
 ## Repository Model
 

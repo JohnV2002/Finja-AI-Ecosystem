@@ -2,7 +2,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/fisholot/fisholot-feeder.service
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.6.0
+# Version: 0.7.0
 # Description: User unit on the watch VM that carries Sir Fisholot's camera blocks
 #   from the phone (ADB over WLAN) to the trust VM mixer. Optional by design.
 # New in v0.5.0: first version.

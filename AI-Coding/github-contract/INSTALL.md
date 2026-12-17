@@ -1,9 +1,9 @@
-# 🛡️ GitHub Contract v1.2.0 — Install Guide
+# 🛡️ GitHub Contract v1.3.0 — Install Guide
 
 **Project:** J. Apps - AI-Coding Tooling  
 **Module:** AI-Coding / github-contract  
 **Author:** J. Apps (JohnV2002 / Sodakiller1)  
-**Version:** 1.2.0
+**Version:** 1.3.0
 
 Install on any machine using the same local agent pattern as Error Contract.
 No developer-specific path is required or stored in this repository.
@@ -28,13 +28,15 @@ Or:
 python -m github_contract install-skills
 ```
 
+Default engines: Grok, Codex, Claude, Kimi Desktop (skill folder) and Antigravity (global plugin `~/.gemini/config/plugins/github-contract/` with skill, always-on rule and SessionStart/Stop hooks). Apps that are not installed are skipped; pick some with `--engines grok,claude`.
+
 ## Verify
 
 Open a new terminal:
 
 ```powershell
 github-contract --version
-# github_contract 1.2.0
+# github_contract 1.3.0
 ```
 
 ## Codex
@@ -62,7 +64,7 @@ Re-review `/hooks` if Codex reports that the hook definition changed.
 
 ```text
 github-contract detect .
-github-contract scan . --version 1.2.0
+github-contract scan . --version 1.3.0
 ```
 
 License and support information live in the module [`README.md`](README.md).

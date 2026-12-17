@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  analytics_contract / cli.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.1.0
+  Version: 1.2.0
   Description: CLI for detection, initialization, planning, and validation.
 
   New in v1.0.1:
@@ -127,8 +127,14 @@ def cmd_sender(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_install(_args: argparse.Namespace) -> int:
-    _print_json(install_skills())
+def cmd_install(args: argparse.Namespace) -> int:
+    engines = tuple(part.strip() for part in args.engines.split(",") if part.strip())
+    try:
+        result = install_skills(engines=engines, skip_missing=True)
+    except ValueError as exc:
+        print(f"install-skills: {exc}")
+        return 2
+    _print_json(result)
     return 0
 
 
@@ -169,7 +175,9 @@ def build_parser() -> argparse.ArgumentParser:
     sender.add_argument("--force", action="store_true")
     sender.set_defaults(func=cmd_sender)
 
-    install = sub.add_parser("install-skills", help="Install skills for Codex, Grok, and Claude")
+    install = sub.add_parser("install-skills", help="Install skills and always-active rules for coding agents")
+    install.add_argument("--engines", default="codex,grok,claude,kimi,antigravity",
+                         help="Comma list from codex, grok, claude, kimi, antigravity (apps that are not installed are skipped)")
     install.set_defaults(func=cmd_install)
     return parser
 

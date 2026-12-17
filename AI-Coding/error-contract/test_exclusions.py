@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  test_exclusions.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.4.0
+  Version: 1.5.0
   Description:
     Regression tests for scan_exclude: reasons required, reported, kept.
 

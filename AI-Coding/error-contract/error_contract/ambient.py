@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  error_contract/ambient.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.4.0
+  Version: 1.5.0
   Description:
     Preflight, baseline gate, session dirty tracking for ambient enforcement.
 

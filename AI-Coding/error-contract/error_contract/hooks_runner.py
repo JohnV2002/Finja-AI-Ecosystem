@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  error_contract/hooks_runner.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.4.0
+  Version: 1.5.0
   Description:
     Dual-harness hooks for Grok (camelCase) and Codex (snake_case).
 
@@ -59,7 +59,12 @@ def _read_stdin() -> dict[str, Any]:
         return {}
 
 
+_EMITTED = False
+
+
 def _emit(obj: dict[str, Any]) -> None:
+    global _EMITTED
+    _EMITTED = True
     sys.stdout.write(json.dumps(obj, ensure_ascii=False))
 
 
@@ -71,7 +76,15 @@ def _g(event: dict[str, Any], *keys: str, default: Any = None) -> Any:
     return default
 
 
+def _is_antigravity(event: dict[str, Any]) -> bool:
+    """Antigravity payloads are camelCase with conversationId and toolCall / terminationReason."""
+    return "conversationId" in event
+
+
 def _workspace(event: dict[str, Any]) -> Path:
+    paths = event.get("workspacePaths")
+    if not event.get("cwd") and isinstance(paths, list) and paths:
+        return Path(str(paths[0])).resolve()
     for key in (
         "cwd",
         "workspaceRoot",
@@ -95,7 +108,7 @@ def _workspace(event: dict[str, Any]) -> Path:
 
 
 def _session_id(event: dict[str, Any]) -> str:
-    return str(_g(event, "session_id", "sessionId", default="") or "")
+    return str(_g(event, "session_id", "sessionId", "conversationId", default="") or "")
 
 
 def _is_codex(event: dict[str, Any]) -> bool:
@@ -108,12 +121,19 @@ def _is_codex(event: dict[str, Any]) -> bool:
     return False
 
 
+def _tool_call(event: dict[str, Any]) -> dict[str, Any]:
+    call = event.get("toolCall")
+    return call if isinstance(call, dict) else {}
+
+
 def _tool_name(event: dict[str, Any]) -> str:
-    return str(_g(event, "tool_name", "toolName", default="") or "")
+    return str(_g(event, "tool_name", "toolName", default="") or _tool_call(event).get("name") or "")
 
 
 def _tool_input(event: dict[str, Any]) -> dict[str, Any]:
-    tin = _g(event, "tool_input", "toolInput", default={})
+    tin = _g(event, "tool_input", "toolInput", default=None)
+    if tin is None:
+        tin = _tool_call(event).get("args")
     return tin if isinstance(tin, dict) else {}
 
 
@@ -126,6 +146,9 @@ def _paths_from_tool(tool: str, tin: dict[str, Any]) -> list[str]:
         "filePath",
         "file",
         "targetFile",
+        "TargetFile",
+        "AbsolutePath",
+        "FilePath",
     ):
         v = tin.get(k)
         if v:
@@ -160,7 +183,7 @@ def _is_edit_tool(tool: str) -> bool:
         return tool != "Bash"
     # MCP write-ish
     low = tool.lower()
-    if "write" in low or "edit" in low or "patch" in low:
+    if "write" in low or "edit" in low or "patch" in low or "replace" in low or "code_action" in low:
         return True
     return False
 
@@ -198,6 +221,9 @@ def handle_session_start(event: dict[str, Any]) -> int:
     if not brief:
         return 0
 
+    if _is_antigravity(event):
+        _emit({"injectSteps": [{"systemMessage": {"systemMessage": brief}}]})
+        return 0
     # Codex: JSON additionalContext OR plain text both inject as developer context.
     # Prefer JSON for structure. Grok may ignore SessionStart stdout - file still written.
     _emit(
@@ -252,6 +278,9 @@ def handle_stop(event: dict[str, Any]) -> int:
     # Grok session-end fires Stop with channel_closed/shutdown - skip those
     if reason in {"channel_closed", "shutdown", "other"}:
         return 0
+    antigravity = _is_antigravity(event)
+    if antigravity and _g(event, "terminationReason", default="NO_TOOL_CALL") != "NO_TOOL_CALL":
+        return 0  # cancelled, error or budget: never hold those back
 
     root = _workspace(event)
     sid = _session_id(event)
@@ -261,7 +290,7 @@ def handle_stop(event: dict[str, Any]) -> int:
     state = load_session_state(sid)
     if state.get("gate_blocks", 0) >= 3:
         return 0
-    stop_active = bool(_g(event, "stop_hook_active", "stopHookActive", default=False))
+    stop_active = bool(_g(event, "stop_hook_active", "stopHookActive", "continuationActive", default=False))
     if stop_active and state.get("gate_blocks", 0) >= 2:
         return 0
 
@@ -291,6 +320,9 @@ def handle_stop(event: dict[str, Any]) -> int:
     reason_text = result.get("summary") or (
         "Error Contract: new violations vs baseline. Fix before finishing."
     )
+    if antigravity:
+        _emit({"decision": "continue", "reason": reason_text})
+        return 0
     # Codex + Grok both accept this shape. Do NOT add hookSpecificOutput on Stop (Codex rejects).
     _emit({"decision": "block", "reason": reason_text})
     return 0
@@ -318,13 +350,12 @@ def main(argv: list[str] | None = None) -> int:
     }
     name = mapping.get(name, name)
 
-    if name == "session_start":
-        return handle_session_start(event)
-    if name == "post_tool_use":
-        return handle_post_tool_use(event)
-    if name == "stop":
-        return handle_stop(event)
-    return 0
+    handlers = {"session_start": handle_session_start, "post_tool_use": handle_post_tool_use,
+                "stop": handle_stop}
+    code = handlers[name](event) if name in handlers else 0
+    if _is_antigravity(event) and not _EMITTED:
+        _emit({})  # Antigravity parses stdout strictly: always answer with a JSON object
+    return code
 
 
 if __name__ == "__main__":

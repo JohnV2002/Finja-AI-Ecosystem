@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  jcomm / receiver.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.4.0
+  Version: 0.5.0
   Description: Framework-neutral receiver: declared action, signature,
                permission and schema in one call (rules C1-C6).
 

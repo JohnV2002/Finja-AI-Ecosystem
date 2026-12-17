@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  tests / test_communication_contract.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.4.0
+  Version: 0.5.0
   Description: Tests for the engine: scanner rules, contract validation,
                schema strictness, plan/gate CLI and skill install.
 
@@ -256,6 +256,17 @@ class Cli(unittest.TestCase):
             self.assertEqual(0, code)
             code, out = run_cli("detect", tmp)
             self.assertIn("httpx", out)
+
+    def test_install_antigravity_plugin_and_skip_missing_apps(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home, appdata = Path(tmp) / "home", Path(tmp) / "appdata"
+            (home / ".gemini").mkdir(parents=True)
+            result = install_skills(home, engines=("antigravity", "kimi"), appdata=appdata, skip_missing=True)
+            self.assertEqual(["kimi"], result["skipped"])
+            plugin = home / ".gemini" / "config" / "plugins" / "communication-contract"
+            self.assertTrue((plugin / "skills" / "communication-contract" / "SKILL.md").is_file())
+            self.assertTrue((plugin / "rules" / "AGENTS.md").read_text(encoding="utf-8").strip())
+            self.assertTrue((plugin / "plugin.json").is_file())
 
     def test_install_skills_into_a_fake_home(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -1,8 +1,8 @@
-# 📊 Analytics Contract v1.1.0
+# 📊 Analytics Contract v1.2.0
 
 *Observe every project. Depend on nothing.*
 
-[![Version](https://img.shields.io/badge/version-1.1.0-blue.svg)](../../README.md)
+[![Version](https://img.shields.io/badge/version-1.2.0-blue.svg)](../../README.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-yellow.svg)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](../../LICENSE)
 
@@ -123,6 +123,10 @@ See [`INSTALL.md`](INSTALL.md) for Codex, Grok and Claude setup.
 | `test_analytics_contract.py` | Cross-language and safety regressions |
 
 ## Version History
+
+### v1.2.0
+
+- `install-skills --engines`: Codex, Grok, Claude, Kimi Desktop and Antigravity (global plugin with skill and always-on rule); apps that are not installed are skipped.
 
 ### v1.1.0
 

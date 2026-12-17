@@ -3,7 +3,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/trust-vm/harden.sh
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.6.0
+# Version: 0.7.0
 # Description: Baseline hardening for the J. Apps VMs (Debian 13 trust/watch/docker, Ubuntu 24.04 Minecraft).
 # New in v0.2.0: optional SWAP_MODE=zram (RAM-only swap); KEX list filtered to what this OpenSSH supports
 #   (a rejected config is removed again); optional PUBLIC_PORTS opened in the same ufw run; disk swap units masked.

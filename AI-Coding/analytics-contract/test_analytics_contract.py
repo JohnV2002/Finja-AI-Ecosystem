@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  analytics-contract / test_analytics_contract.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.1.0
+  Version: 1.2.0
   Description: Regression tests for detection, safe defaults, and event schema.
 
   New in v1.0.1:
@@ -30,6 +30,7 @@ from pathlib import Path
 from analytics_contract.contract import build_contract, validate_contract, write_contract
 from analytics_contract.detect import detect_project
 from analytics_contract.events import validate_batch, validate_event
+from analytics_contract.install_skills import install_skills
 
 
 MODULE_ROOT = Path(__file__).resolve().parent
@@ -162,6 +163,25 @@ class ContractTests(unittest.TestCase):
                 "privacy.allowed_tags contains an unsafe or unknown tag",
                 validate_contract(root),
             )
+
+
+class InstallTests(unittest.TestCase):
+    def test_engines_kimi_antigravity_and_skips(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home, appdata = Path(tmp) / "home", Path(tmp) / "appdata"
+            (home / ".gemini").mkdir(parents=True)
+            result = install_skills(home, engines=("claude", "kimi", "antigravity"), appdata=appdata)
+            self.assertEqual([], result["skipped"])
+            self.assertIn("ANALYTICS_CONTRACT_BEGIN", (home / ".claude" / "CLAUDE.md").read_text(encoding="utf-8"))
+            self.assertTrue((appdata / "kimi-desktop/daimon-share/daimon/skills/analytics-contract/SKILL.md").is_file())
+            plugin = home / ".gemini" / "config" / "plugins" / "analytics-contract"
+            self.assertTrue((plugin / "rules" / "AGENTS.md").is_file())
+            self.assertFalse((home / ".codex").exists())
+            skipped = install_skills(Path(tmp) / "empty", engines=("kimi", "antigravity"),
+                                     appdata=Path(tmp) / "none", skip_missing=True)["skipped"]
+            self.assertEqual(["antigravity", "kimi"], skipped)
+            with self.assertRaises(ValueError):
+                install_skills(home, engines=("ollama",))
 
 
 class EventTests(unittest.TestCase):

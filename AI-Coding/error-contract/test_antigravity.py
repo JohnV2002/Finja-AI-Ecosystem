@@ -1,0 +1,108 @@
+"""
+======================================================================
+                         Error Contract
+======================================================================
+
+  Project: J. Apps - AI-Coding Tooling
+  Module:  test_antigravity.py
+  Author:  J. Apps (JohnV2002 / Sodakiller1)
+  Version: 1.5.0
+  Description:
+    Kimi and Antigravity installs, Antigravity hook payloads.
+
+  New in v1.5.0:
+    • First version
+
+----------------------------------------------------------------------
+
+  Copyright (c) 2026 J. Apps
+  Licensed under the MIT License.
+
+======================================================================
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from error_contract import hooks_runner
+from error_contract import install_skills as inst
+
+
+class Install(unittest.TestCase):
+    def test_antigravity_plugin_and_kimi_skill(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            (home / ".gemini").mkdir()
+            appdata = home / "AppData" / "Roaming"
+            (appdata / "kimi-desktop" / "daimon-share" / "daimon").mkdir(parents=True)
+            with patch.object(inst, "_home", lambda: home), patch.dict(os.environ, {"APPDATA": str(appdata)}):
+                result = inst.install_skills(engines=["kimi", "antigravity"], install_rules=False)
+            plugin = home / ".gemini" / "config" / "plugins" / "error-contract"
+            self.assertTrue((plugin / "skills" / "error-contract" / "SKILL.md").is_file())
+            self.assertIn("Error Contract", (plugin / "rules" / "AGENTS.md").read_text(encoding="utf-8"))
+            hooks = json.loads((plugin / "hooks.json").read_text(encoding="utf-8"))["error-contract"]
+            self.assertEqual({"SessionStart", "PostToolUse", "Stop"}, set(hooks))
+            self.assertTrue((appdata / "kimi-desktop/daimon-share/daimon/skills/error-contract/SKILL.md").is_file())
+            self.assertEqual([], result["skipped"])
+
+    def test_missing_apps_are_skipped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            with patch.object(inst, "_home", lambda: home), patch.dict(os.environ, {"APPDATA": str(home / "none")}):
+                result = inst.install_skills(engines=["kimi", "antigravity"], install_rules=False)
+            self.assertEqual(["antigravity", "kimi"], result["skipped"])
+            self.assertFalse((home / ".gemini").exists())
+
+    def test_unknown_engine(self) -> None:
+        with self.assertRaises(ValueError):
+            inst.install_skills(engines=["ollama"])
+
+
+def run_hook(name: str, event: dict) -> str:
+    out = io.StringIO()
+    with patch("sys.stdin", io.StringIO(json.dumps(event))), patch("sys.stdout", out):
+        hooks_runner._EMITTED = False
+        hooks_runner.main([name])
+    return out.getvalue()
+
+
+class AntigravityHooks(unittest.TestCase):
+    def test_payload_shape_is_understood(self) -> None:
+        event = {"conversationId": "c1", "cwd": "/w",
+                 "toolCall": {"name": "write_to_file", "args": {"TargetFile": "/w/a.py"}}}
+        self.assertTrue(hooks_runner._is_antigravity(event))
+        self.assertEqual("c1", hooks_runner._session_id(event))
+        self.assertEqual("write_to_file", hooks_runner._tool_name(event))
+        self.assertEqual(["/w/a.py"], hooks_runner._paths_from_tool("write_to_file", hooks_runner._tool_input(event)))
+        self.assertTrue(hooks_runner._is_edit_tool("replace_file_content"))
+
+    def test_always_answers_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = run_hook("stop", {"conversationId": "c2", "cwd": tmp, "terminationReason": "USER_CANCELED"})
+            self.assertEqual({}, json.loads(out))
+            with patch.object(hooks_runner, "mark_edit"):
+                out = run_hook("post_tool_use", {"conversationId": "c2", "cwd": tmp,
+                                                 "toolCall": {"name": "view_file", "args": {}}})
+            self.assertEqual({}, json.loads(out))
+
+    def test_stop_blocks_with_continue(self) -> None:
+        state = {"dirty": ["a.py"], "preflight": {"status": "known"}, "workspace_root": None}
+        with tempfile.TemporaryDirectory() as tmp:
+            state["workspace_root"] = str(Path(tmp).resolve())
+            with patch.object(hooks_runner, "is_code_project", return_value=True), \
+                 patch.object(hooks_runner, "load_session_state", return_value=state), \
+                 patch.object(hooks_runner, "save_session_state"), \
+                 patch.object(hooks_runner, "gate", return_value={"ok": False, "summary": "new finding"}):
+                out = run_hook("stop", {"conversationId": "c3", "cwd": tmp, "terminationReason": "NO_TOOL_CALL"})
+        self.assertEqual({"decision": "continue", "reason": "new finding"}, json.loads(out))
+
+
+if __name__ == "__main__":
+    unittest.main()
