@@ -1,7 +1,7 @@
-# Communication Contract v0.5.0 — Install Guide
+# Communication Contract v0.6.0 — Install Guide
 
 **Project:** J. Apps - AI-Coding Tooling
-**Version:** 0.5.0
+**Version:** 0.6.0
 
 From this module, in a normal PowerShell window (agent apps may redirect their
 AppData writes into a private sandbox):

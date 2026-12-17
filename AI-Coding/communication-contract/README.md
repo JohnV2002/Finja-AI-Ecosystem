@@ -1,8 +1,9 @@
-# Communication Contract 0.5.0 — Signed, declared service-to-service calls
+# Communication Contract 0.6.0 — Signed, declared service-to-service calls
 
 **Project:** J. Apps - AI-Coding Tooling · **Module:** communication-contract · **Author:** J. Apps (JohnV2002 / Sodakiller1)  
-**Version:** 0.5.0  
+**Version:** 0.6.0  
 **Description:** How J. Apps services talk to each other: declared actions, one key per caller, RFC 9421 signed requests, strict JSON Schemas, size limits, permissions and replay protection.  
+**New in 0.6.0:** endpoint control (C12): `listen` ports with a scope, `serves[].port`, `calls[].endpoint_env`, jcomm `check_bind` / `call_endpoint` (COMM-110), compose scan CM-PORT-001/002. Analytics (C13): `Receiver(observer=...)` and `call_event` produce Analytics Contract events for verdicts, refusals and latency.  
 **New in 0.5.0:** `install-skills` also serves Antigravity (global plugin with skill and always-on rule); Grok, Kimi and Antigravity are default engines, apps that are not installed are skipped.  
 **New in 0.4.0:** caller keys live in OpenBao (`keys.provider = openbao`, `bao_path = comm/<service>`); `scripts/comm-keys.sh` creates, rotates and pipes them to the hosts without ever showing them. `init` now writes `openbao`.  
 **New in 0.3.1:** CM-SCHEMA-001 trusts files that check every request with a jcomm `Receiver`; smaller helpers (Sonar).  
@@ -30,6 +31,12 @@ Security Era phase 5. Design, inventory of today's links and the decisions are i
 | C9 failure | timeouts, bounded retries, `fail_closed` or `fail_open` with a reason |
 | C10 no custom crypto | HMAC-SHA256 and the OS random source from the standard library; keys from OpenBao |
 | C11 logging | caller, action, verdict; never bodies, keys or signatures |
+| C12 endpoints | a receiver listens only on ports declared in `listen`, no wider than their scope; a caller calls only the URL in its declared `endpoint_env` |
+| C13 analytics | verdicts, refusals (COMM codes) and latency as Analytics Contract events through the project's sender; off unless analytics is on |
+
+Mutual TLS was the other option for C2/C3; it breaks at TLS-terminating proxies
+(Cloudflare, Coolify) and in the Java plugins' setup, so identity comes from
+signed requests and TLS 1.3 protects the transport ([`DESIGN.md`](DESIGN.md) D1).
 
 ## The jcomm-v1 signature profile
 
@@ -61,6 +68,25 @@ except Refusal as refusal:
 # accepted.caller is the only trusted identity; accepted.data matches the schema
 ```
 
+Endpoint control and analytics:
+
+```python
+from jcomm import call_endpoint, call_event, check_bind
+
+check_bind(".", host, port)                  # before listening: port in listen, scope not widened (COMM-110)
+base_url = call_endpoint("MSR_BOT_URL")      # before calling: https, or http only to loopback / a container name
+
+# analytics on (Analytics Contract): one event per checked request, nothing when observer is None
+receiver = Receiver.from_contract(".", keys, observer=sender.enqueue if sender.enabled else None,
+                                  project_id="mistress-raccoon")
+sender.enqueue(call_event("msr-plugins", "msr-bot", "mc.access.get.v1", elapsed_ms, status=200))
+```
+
+Events carry the action, the verified caller, the verdict, the COMM code and the
+time; never paths, query values, bodies, headers, signatures or keys. Refusals are
+`error` events with `affected_file` `communication_contract.json`; an observer that
+fails never changes the verdict.
+
 Install: `pip install ./runtime/python` (standard library only).
 
 Path placeholders such as `/mc/v1/access/{uuid}` match one segment
@@ -88,6 +114,7 @@ Map<String, String> headers = signer.sign("POST", uri, bodyBytes);   // add all 
   "service": "msr-bot",
   "keys": {"provider": "openbao", "bao_path": "comm/msr-bot", "env_prefix": "JCOMM_KEY_"},
   "replay_window_seconds": 60,
+  "listen": [{"port": 8787, "scope": "loopback"}],
   "serves": [{
     "action": "mc.link.start.v1", "method": "POST", "path": "/mc/v1/link/start",
     "schema": "contracts/communication/mc.link.start.v1.json", "params_schema": null, "max_bytes": 2048,
@@ -95,11 +122,17 @@ Map<String, String> headers = signer.sign("POST", uri, bodyBytes);   // add all 
     "transport_reason": "home servers reach ZAP through a restricted SSH key", "state_changing": true
   }],
   "calls": [{"service": "analytics", "action": "events.ingest.v1", "on_down": "fail_open",
-             "reason": "analytics is optional"}],
+             "reason": "analytics is optional", "endpoint_env": "ANALYTICS_ENDPOINT"}],
   "exceptions": [],
   "scan_exclude": []
 }
 ```
+
+`listen` scopes, narrowest first: `loopback`, `container_network`, `lan`, `public`
+(every scope but `loopback` needs a `reason`). An action with transport `loopback` or
+`ssh_tunnel` needs a `loopback` listener, `container_network` at most a
+`container_network` one. `serves[].port` is needed once `listen` has more than one port.
+URLs are runtime configuration: `calls[].endpoint_env` names the variable, never the value.
 
 Language-neutral shape: [`schemas/communication_contract.schema.json`](schemas/communication_contract.schema.json).
 Projects that talk to no other J. Apps service use `{"exempt": true, "reason": "..."}`.
@@ -147,9 +180,12 @@ themselves can render the same path at start with a read-only AppRole instead.
 | CM-SCHEMA-001 | medium | request body read without a schema |
 | CM-TLS-001 | medium | `http://` to a host that is not local |
 | CM-SIG-001 | medium | service call with a static Bearer token |
+| CM-PORT-001 | high | compose file publishes a port that `listen` does not declare |
+| CM-PORT-002 | high | compose file publishes a port wider than its scope (`loopback` not on `127.0.0.1`, `container_network` in `ports`) |
 
 Contract-level checks: CM-SIZE-001 (`max_bytes`), CM-SHARED-001 (service ids),
-CM-LINK-001 (declared actions). Inline allow, reason required:
+CM-LINK-001 (declared actions), CM-PORT-003 (served actions on a declared port),
+CM-ENDPOINT-001 (`endpoint_env` per call). Inline allow, reason required:
 `# communication-contract: allow CM-SIG-001 GitHub API token (third party)`.
 
 ## Roll-out
@@ -158,8 +194,9 @@ CM-LINK-001 (declared actions). Inline allow, reason required:
 2. ✅ 0.2.0 engine, rules, jcomm Python runtime, skills.
 3. ✅ 0.3.0 path parameters, Java signer, COMM codes.
 4. ✅ 0.4.0 keys in OpenBao, `comm-keys.sh`.
-5. Pilot: MSR plugins sign, the MSR bot checks with jcomm, one key per plugin.
-6. Every other link when its project is worked on (no legacy baseline).
+5. ✅ Pilot live 2026-12-17: MSR plugins sign, the MSR bot checks with jcomm, one key per plugin.
+6. ✅ 0.6.0 endpoint control and analytics events.
+7. Every other link when its project is worked on (no legacy baseline).
 
 ## License
 

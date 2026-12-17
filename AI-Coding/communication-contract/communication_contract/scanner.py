@@ -6,10 +6,12 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  communication_contract / scanner.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.5.0
+  Version: 0.6.0
   Description: Line scanner for CM-* rules with inline allows, reasoned
                exceptions, scan_exclude and changed-file gating.
 
+  New in v0.6.0:
+    - compose files: published ports against listen (CM-PORT-001/002)
   New in v0.3.0:
     - skips test files; walk and rule selection split
   New in v0.2.0:
@@ -32,6 +34,7 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
+from .compose import check_compose, is_compose
 from .models import SEVERITY_ORDER, Finding, Rule
 from .rules import RULES, SCANNED
 
@@ -65,7 +68,9 @@ def _is_scanned(path: Path) -> bool:
     return path.suffix.lower() in SCANNED
 
 
-def iter_files(root: Path, *, exclude: Iterable[str] = ()) -> Iterator[Path]:
+def iter_files(root: Path, *, exclude: Iterable[str] = (), wanted=None) -> Iterator[Path]:
+    """Files under root that are scanned (``wanted`` picks them; default: source files)."""
+    wanted = wanted or _is_scanned
     exclude = list(exclude)
     stack = [root]
     while stack:
@@ -79,7 +84,7 @@ def iter_files(root: Path, *, exclude: Iterable[str] = ()) -> Iterator[Path]:
             if entry.is_dir():
                 if _walk_into(entry, rel, exclude):
                     stack.append(entry)
-            elif _is_scanned(entry) and not _excluded(rel, exclude):
+            elif wanted(entry) and not _excluded(rel, exclude):
                 yield entry
 
 
@@ -144,6 +149,31 @@ def _applies(rule: Rule, suffix: str, text: str) -> bool:
             and (rule.file_unless is None or not rule.file_unless.search(text)))
 
 
+def _listen_ports(contract: dict[str, Any]) -> dict[int, str] | None:
+    """listen as port -> scope, or None when endpoint control does not apply (no contract, exempt)."""
+    if not contract or contract.get("exempt") is True:
+        return None
+    listen = contract.get("listen") or []
+    return {e["port"]: str(e.get("scope")) for e in listen
+            if isinstance(e, dict) and isinstance(e.get("port"), int)} if isinstance(listen, list) else {}
+
+
+def scan_compose_file(path: Path, root: Path, listen: dict[int, str]) -> list[Finding]:
+    try:
+        if path.stat().st_size > MAX_FILE_BYTES:
+            return []
+        text = path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return []
+    lines = text.splitlines()
+    return check_compose(path.relative_to(root).as_posix(), text, listen,
+                         lambda line: _allowed(lines, line - 1))
+
+
+def _compose_wanted(path: Path) -> bool:
+    return is_compose(path.name)
+
+
 def apply_exceptions(findings: list[Finding], exceptions: Iterable[dict[str, Any]]) -> list[Finding]:
     usable = [e for e in exceptions if isinstance(e, dict) and str(e.get("reason", "")).strip()]
     return [finding for finding in findings
@@ -158,22 +188,30 @@ def scan_project(root: str | Path, *, contract: dict[str, Any] | None = None,
     contract = contract or {}
     exclude = [str(item.get("path")) for item in contract.get("scan_exclude", [])
                if isinstance(item, dict) and item.get("path") and str(item.get("reason", "")).strip()]
+    listen = _listen_ports(contract)
     if only is None:
         files: Iterable[Path] = iter_files(base, exclude=exclude)
+        composes: Iterable[Path] = iter_files(base, exclude=exclude, wanted=_compose_wanted) if listen is not None else ()
     else:
-        files = []
+        files, composes = [], []
         for rel in only:
             candidate = (base / rel).resolve()
             try:
                 rel_posix = candidate.relative_to(base).as_posix()
             except ValueError:
                 continue
-            if (candidate.is_file() and _is_scanned(candidate) and not _excluded(rel_posix, exclude)
-                    and not set(Path(rel_posix).parts) & (SKIP_DIRS | TEST_DIRS)):
+            if (not candidate.is_file() or _excluded(rel_posix, exclude)
+                    or set(Path(rel_posix).parts) & (SKIP_DIRS | TEST_DIRS)):
+                continue
+            if _is_scanned(candidate):
                 files.append(candidate)
+            elif listen is not None and is_compose(candidate.name):
+                composes.append(candidate)
     findings: list[Finding] = []
     for path in files:
         findings.extend(scan_file(path, base))
+    for path in composes:
+        findings.extend(scan_compose_file(path, base, listen or {}))
     findings = apply_exceptions(findings, contract.get("exceptions", []))
     findings.sort(key=lambda f: (-SEVERITY_ORDER[f.severity], f.path, f.line, f.rule))
     return findings

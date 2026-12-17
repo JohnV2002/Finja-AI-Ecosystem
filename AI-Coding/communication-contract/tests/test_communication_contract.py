@@ -6,10 +6,12 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  tests / test_communication_contract.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.5.0
+  Version: 0.6.0
   Description: Tests for the engine: scanner rules, contract validation,
                schema strictness, plan/gate CLI and skill install.
 
+  New in v0.6.0:
+    - endpoint control: listen, ports, endpoint_env, compose scan
   New in v0.2.0:
     - First engine test suite
 
@@ -138,18 +140,67 @@ class Scanner(unittest.TestCase):
             self.assertEqual(["CM-SIG-001"], rules_in(tmp))
 
 
+COMPOSE = """services:
+  bot:
+    ports:
+      - '127.0.0.1:8787:8787'
+      - "9000:9000"
+      # communication-contract: allow CM-PORT-001 metrics port, firewall limits it to the LAN
+      - 9100:9100
+      - 5432
+    expose:
+      - 8080
+  web:
+    ports: ["8443:443"]
+  side:
+    ports:
+      - target: 7000
+        published: 7000
+"""
+
+
+class ComposePorts(unittest.TestCase):
+    def scan(self, listen: list | None, exempt: bool = False) -> list[tuple[str, int]]:
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp), "deploy/docker-compose.yml", COMPOSE)
+            contract = {"exempt": True, "reason": "x"} if exempt else {"listen": listen}
+            return [(f.rule, f.line) for f in scan_project(tmp, contract=contract)]
+
+    def test_published_ports_against_listen(self) -> None:
+        found = self.scan([{"port": 8787, "scope": "loopback"}, {"port": 9000, "scope": "loopback"},
+                           {"port": 8443, "scope": "public"}, {"port": 7000, "scope": "container_network"}])
+        self.assertEqual([("CM-PORT-001", 8), ("CM-PORT-002", 5), ("CM-PORT-002", 15)], sorted(found))
+
+    def test_old_contract_without_listen_reports_every_published_port(self) -> None:
+        self.assertEqual(5, len(self.scan(None)))
+
+    def test_exempt_and_missing_contracts_are_not_checked(self) -> None:
+        self.assertEqual([], self.scan(None, exempt=True))
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp), "compose.yaml", COMPOSE)
+            self.assertEqual([], scan_project(tmp))
+
+    def test_gate_checks_a_changed_compose_file(self) -> None:
+        from communication_contract.scanner import scan_project as scan
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp), "compose.yaml", COMPOSE)
+            found = scan(tmp, contract={"listen": []}, only=["compose.yaml"])
+            self.assertTrue(found and all(f.rule == "CM-PORT-001" for f in found))
+
+
 class Contract(unittest.TestCase):
     def valid(self, root: Path) -> dict:
         write(root, "schemas/join.json", json.dumps(SCHEMA))
         data = build_contract(root)
         data["service"] = "msr-bot"
         data["keys"]["bao_path"] = "comm/msr-bot"
+        data["listen"] = [{"port": 8787, "scope": "loopback"}]
         data["serves"] = [{"action": "mc.join.check.v1", "method": "POST", "path": "/mc/v1/join",
                            "schema": "schemas/join.json", "max_bytes": 512, "callers": ["msr-velocity"],
                            "transport": "ssh_tunnel", "transport_reason": "home to ZAP via restricted key",
                            "state_changing": False}]
         data["calls"] = [{"service": "analytics", "action": "events.ingest.v1", "on_down": "fail_open",
-                          "reason": "analytics is optional"}]
+                          "reason": "analytics is optional", "endpoint_env": "ANALYTICS_ENDPOINT"}]
         return data
 
     def save(self, root: Path, data: dict) -> list[str]:
@@ -205,6 +256,28 @@ class Contract(unittest.TestCase):
             self.assertEqual([], self.save(root, data))
             code, out = run_cli("plan", tmp)
             self.assertIn("comm-keys.sh", out)
+
+    def test_endpoint_control(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = self.valid(root)
+            data["listen"] = [{"port": 8787, "scope": "public"}, {"port": 8787, "scope": "loopback"},
+                              {"port": 70000, "scope": "loopback"}, {"port": 9000, "scope": "moon"},
+                              {"port": 8788, "scope": "loopback"}]
+            data["calls"][0]["endpoint_env"] = "https://leak.example"
+            problems = " | ".join(self.save(root, data))
+            for needle in ("reason is required for scope public", "declared twice", "port must be 1..65535",
+                           "scope must be one of", "port is required when listen", "CM-ENDPOINT-001"):
+                self.assertIn(needle, problems)
+            self.assertNotIn("leak.example", problems)
+            data = self.valid(root)
+            data["listen"] = [{"port": 8787, "scope": "lan", "reason": "LAN dashboard"}]
+            self.assertTrue(any("needs a loopback listener" in p for p in self.save(root, data)))
+            data["serves"][0]["port"] = 9999
+            self.assertTrue(any("not declared in listen" in p for p in self.save(root, data)))
+            data = self.valid(root)
+            data["listen"] = []
+            self.assertTrue(any("CM-PORT-003" in p for p in self.save(root, data)))
 
     def test_exempt_contract(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -6,10 +6,13 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  communication_contract / rules.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.5.0
+  Version: 0.6.0
   Description: Scanner rules CM-* for service-to-service code
                (Python, Java, JavaScript/TypeScript, C#).
 
+  New in v0.6.0:
+    - endpoint control IDs: CM-PORT-001/002 (compose), CM-PORT-003 and
+      CM-ENDPOINT-001 (contract)
   New in v0.3.1:
     - CM-SCHEMA-001 trusts files that check requests with a jcomm Receiver
   New in v0.2.0:
@@ -104,5 +107,12 @@ CONTRACT_RULES = {
     "CM-SIZE-001": "every served action declares max_bytes",
     "CM-SHARED-001": "one caller id per service; a key is never shared",
     "CM-LINK-001": "every action is declared (serves / calls)",
+    "CM-PORT-003": "every served action runs on a port declared in listen, no wider than its transport",
+    "CM-ENDPOINT-001": "every call names the runtime variable that holds the receiver's URL",
 }
-KNOWN_RULE_IDS = frozenset(RULES_BY_ID) | frozenset(CONTRACT_RULES)
+# Compose-file rules (scanner.scan_compose_file): published ports against listen.
+COMPOSE_RULES = {
+    "CM-PORT-001": "a published port is declared in listen",
+    "CM-PORT-002": "a port is published no wider than its declared scope",
+}
+KNOWN_RULE_IDS = frozenset(RULES_BY_ID) | frozenset(CONTRACT_RULES) | frozenset(COMPOSE_RULES)

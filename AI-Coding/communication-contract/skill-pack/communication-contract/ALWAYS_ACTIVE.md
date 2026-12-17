@@ -18,4 +18,7 @@ communication-contract gate .      # before saying done
 - JSON Schema per action: closed objects, bounded strings and arrays.
 - 60 s window plus nonce replay cache; TLS off-host; refusals without payload
   echo or stack traces.
+- Listen only on ports declared in `listen` (scope, reason); call only the URL in
+  the declared `endpoint_env`. Verdicts and latency go to the Analytics
+  Contract sender when analytics is on.
 - Which services talk to each other is the human's decision; ask, never invent.
