@@ -6,8 +6,13 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  github-contract / hooks_runner
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.3.0
+  Version: 1.4.0
   Description: SessionStart preflight context + Stop gate for GitHub Contract.
+
+  New in v1.4.0:
+    - Stop gate checks only changed files and blocks on every critical or
+      high finding; a scanner failure blocks once instead of passing
+    - Session brief names the gate command
 
   New in v1.1.0:
     - Aligned hook context with the cross-project plugin identity
@@ -35,7 +40,7 @@ from pathlib import Path
 from typing import Any
 
 from .detect import detect_module
-from .scanner import scan_module
+from .scanner import changed_files, scan_module
 
 
 def _read() -> dict[str, Any]:
@@ -96,7 +101,7 @@ def handle_session_start(ev: dict[str, Any]) -> int:
         f"RULES: ecosystem headers on all source files; ONE module version "
         f"MAJOR.FEATURES.BUGS in every file (changelog may differ); "
         f"no secrets/private paths; README License+Support+version.\n"
-        f"Run: github-contract scan . --version {prof.declared_version or 'X.Y.Z'}"
+        f"Run: github-contract gate . (changed files) / scan . --version {prof.declared_version or 'X.Y.Z'}"
     )
     # write active note
     try:
@@ -120,25 +125,29 @@ def handle_stop(ev: dict[str, Any]) -> int:
         _g(ev, "terminationReason", default="NO_TOOL_CALL") != "NO_TOOL_CALL" or ev.get("continuationActive")
     ):
         return 0  # never hold back a cancelled turn, and ask at most once per turn
+    repeated = bool(_g(ev, "stop_hook_active", "stopHookActive", default=False))
+    decision = "continue" if _is_antigravity(ev) else "block"
     root = _cwd(ev)
     try:
-        prof, findings = scan_module(root)
-    except Exception as e:
-        sys.stderr.write(f"github-contract gate error: {e}\n")
-        return 0
-    if not (prof.is_git or prof.is_githubish):
+        prof = detect_module(root)
+        if not (prof.is_git or prof.is_githubish):
+            return 0
+        changed = changed_files(root)
+        if changed == []:
+            return 0  # nothing edited since HEAD: old debt is not this turn's job
+        prof, findings = scan_module(root, profile=prof, only=changed)
+    except Exception as exc:  # noqa: BLE001 - a broken gate must be reported, never pass silently
+        if repeated:
+            return 0  # already reported once this turn; do not trap the agent in a loop
+        _emit(ev, {"decision": decision, "reason": (
+            f"GitHub Contract gate could not run ({type(exc).__name__}). "
+            "Run `github-contract gate .` yourself and report the result before finishing.")})
         return 0
     bad = [f for f in findings if f.severity in {"critical", "high"}]
     if not bad:
         return 0
-    # only block if there were recent edits? keep simple: block on critical always in git repos
-    crit = [f for f in bad if f.severity == "critical"]
-    if not crit:
-        # high alone: soft — still block a few (missing headers storm)
-        if len(bad) < 3:
-            return 0
     lines = [
-        f"GitHub Contract gate: {len(bad)} high/critical issue(s) in {prof.module_name}.",
+        f"GitHub Contract gate: {len(bad)} high/critical issue(s) in changed files of {prof.module_name}.",
         f"Module version target: {prof.declared_version or '(unset)'} (MAJOR.FEATURES.BUGS — same in EVERY file).",
         "",
     ]
@@ -146,8 +155,8 @@ def handle_stop(ev: dict[str, Any]) -> int:
         loc = f"{f.path}:{f.line}" if f.line else f.path
         lines.append(f"- [{f.severity}] {f.rule} @ {loc}: {f.message}")
     lines.append("")
-    lines.append("Fix before finishing. CLI: github-contract scan .")
-    decision = "continue" if _is_antigravity(ev) else "block"
+    lines.append("Fix before finishing (false positive: allow it inline or in github_contract.json, with a reason). "
+                 "CLI: github-contract gate .")
     _emit(ev, {"decision": decision, "reason": "\n".join(lines)})
     return 0
 

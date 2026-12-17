@@ -330,7 +330,8 @@ class Endpoints(unittest.TestCase):
             self.assertEqual("loopback", check_bind(root, "0.0.0.0", 8787, in_container=True))
             self.assertEqual("container_network", check_bind(root, "0.0.0.0", 9000, in_container=False))
             self.assertEqual("public", check_bind(root, "8.8.8.8", 443, in_container=False))
-            for host, port in (("0.0.0.0", 8787), ("100.64.0.5", 8787), ("8.8.8.8", 9000),
+            # github-contract: allow lan_address private-address fixture for the bind-scope check
+            for host, port in (("0.0.0.0", 8787), ("192.168.1.5", 8787), ("8.8.8.8", 9000),
                                ("127.0.0.1", 8080)):
                 with self.assertRaises(EndpointNotDeclared) as caught:
                     check_bind(root, host, port, in_container=False)

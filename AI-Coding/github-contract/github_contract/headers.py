@@ -6,8 +6,11 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  github-contract / headers
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.3.0
+  Version: 1.4.0
   Description: Cross-project J. Apps file-header templates and detection.
+
+  New in v1.4.0:
+    - build_comment_header for '#', '//', '--' and '/* */' languages
 
   New in v1.1.0:
     - Separated plugin identity from generated target-project identity
@@ -178,6 +181,35 @@ def build_html_header(
         "",
     ]
     return "\n".join(lines)
+
+
+# Comment style per header kind: (first line, line prefix, last line).
+COMMENT_STYLES = {
+    "hash": ("# " + "=" * 70, "# ", "# " + "=" * 70),  # sh, ps1, yaml, toml, properties, rb, Dockerfile
+    "slash": ("// " + "=" * 70, "// ", "// " + "=" * 70),  # js, ts, java, kt, kts, gradle, cs, go, rs, swift
+    "dash": ("-- " + "=" * 70, "-- ", "-- " + "=" * 70),  # sql, lua
+    "block": ("/* " + "=" * 70, " * ", " * " + "=" * 70 + " */"),  # css, scss, c, cpp
+}
+
+
+def build_comment_header(
+    *,
+    style: str,
+    title: str,
+    module: str,
+    version: str,
+    description: str,
+    new_in: list[str] | None = None,
+    project: str = DEFAULT_PROJECT,
+) -> str:
+    """Ecosystem banner in a line- or block-comment language."""
+    first, prefix, last = COMMENT_STYLES[style]
+    body = [title, "", f"Project: {project}", f"Module:  {module}", f"Author:  {DEFAULT_AUTHOR}",
+            f"Version: {version}", f"Description: {description.strip() or title}"]
+    if new_in:
+        body += ["", f"New in v{version}:"] + [f"  - {item}" for item in new_in]
+    body += ["", "Copyright (c) 2026 J. Apps", "Licensed under the MIT License."]
+    return "\n".join([first] + [(prefix + line).rstrip() for line in body] + [last, ""])
 
 
 def build_readme_footer(license_path: str = "../LICENSE") -> str:

@@ -6,8 +6,12 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  github-contract / detect
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.3.0
+  Version: 1.4.0
   Description: Detect git / GitHub / public-production context for a tree.
+
+  New in v1.4.0:
+    - gradle.properties version; Kotlin, Gradle and more types sampled;
+      folders named cache/gallery are no longer skipped
 
   New in v1.1.0:
     - Reframed detection as cross-project AI-Coding tooling
@@ -36,6 +40,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .headers import extract_version
+from .manifests import manifest_version
 from .models import ModuleProfile
 
 SKIP = {
@@ -52,8 +57,8 @@ SKIP = {
     ".pytest_cache",
     ".mypy_cache",
     ".tox",
-    "gallery",
-    "cache",
+    ".gradle",
+    "target",
 }
 
 
@@ -136,6 +141,14 @@ def detect_module(root: str | Path) -> ModuleProfile:
         except OSError:
             pass
 
+    # gradle.properties (Gradle builds such as the MSR plugins)
+    gradle = root_p / "gradle.properties"
+    if gradle.is_file() and not prof.declared_version:
+        found = manifest_version(gradle, gradle.read_text(encoding="utf-8-sig", errors="ignore"))
+        if found:
+            prof.declared_version = found[0]
+            prof.signals.append("gradle_version")
+
     # package.json
     pkg = root_p / "package.json"
     if pkg.is_file() and not prof.declared_version:
@@ -196,6 +209,15 @@ def _iter_source(root: Path, max_files: int = 500):
         ".rs",
         ".vue",
         ".svelte",
+        ".kt",
+        ".kts",
+        ".gradle",
+        ".mjs",
+        ".cjs",
+        ".swift",
+        ".dart",
+        ".lua",
+        ".gd",
         ".yml",
         ".yaml",
         ".toml",

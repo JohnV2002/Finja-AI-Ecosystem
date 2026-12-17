@@ -59,9 +59,15 @@ github-contract header --kind py --version 1.0.0 --project "Finja - Twitch Inter
 
 ## No leaks
 
-Never commit: API keys, oauth tokens, private keys, connection strings, absolute
-drive/user paths, UNC/NAS paths, LAN IPs or real `.env` values. Use
-`<repo-path>`, `private/`, environment variables and `*.example` files.
+Never commit: API keys, provider tokens, private keys, credentials in URLs,
+secret assignments, `.env` files, absolute drive/user paths, UNC/NAS paths, LAN
+or VPN addresses (incl. 100.64/10 and IPv6 fc00::/7) or LAN host names. Use
+`<repo-path>`, `<host>`, `private/`, environment variables and `*.example` files.
+
+A real false positive (test fixtures, rule definitions, vendored code) gets a
+**reason**: inline `# github-contract: allow <rule> <reason>` on the line or the
+comment line above, or `github_contract.json` (`scan_exclude` / `exceptions`, each
+with `path` and `reason`). Never reword a secret or path just to dodge the scanner.
 
 ## README
 
@@ -85,6 +91,7 @@ the module or create a second `LICENSE` when the root license already covers it.
 ```text
 github-contract detect .
 github-contract preflight .
+github-contract gate .                       # before saying done: changed files
 github-contract scan . --version X.Y.Z
 github-contract check-version . --version X.Y.Z
 ```
@@ -93,5 +100,6 @@ github-contract check-version . --version X.Y.Z
 `git ls-files` (so `.gitignore`'d folders are skipped), and binary files
 (images, fonts, archives, PDFs, executables, NUL-byte files) are never read.
 A hit in a scanned file is a real candidate — fix it, don't ignore it.
+Header kinds: `py`, `bat`, `html`, `hash`, `slash`, `dash`, `block`.
 
 ENGINE_ROOT: see `ENGINE_ROOT.txt` next to this skill.

@@ -1,9 +1,9 @@
-# 🛡️ GitHub Contract v1.3.0 — Install Guide
+# 🛡️ GitHub Contract v1.4.0 — Install Guide
 
 **Project:** J. Apps - AI-Coding Tooling  
 **Module:** AI-Coding / github-contract  
 **Author:** J. Apps (JohnV2002 / Sodakiller1)  
-**Version:** 1.3.0
+**Version:** 1.4.0
 
 Install on any machine using the same local agent pattern as Error Contract.
 No developer-specific path is required or stored in this repository.
@@ -36,7 +36,7 @@ Open a new terminal:
 
 ```powershell
 github-contract --version
-# github_contract 1.3.0
+# github_contract 1.4.0
 ```
 
 ## Codex
@@ -64,7 +64,7 @@ Re-review `/hooks` if Codex reports that the hook definition changed.
 
 ```text
 github-contract detect .
-github-contract scan . --version 1.3.0
+github-contract scan . --version 1.4.0
 ```
 
 License and support information live in the module [`README.md`](README.md).
