@@ -44,6 +44,7 @@
 
 from __future__ import annotations
 
+import functools
 import re
 import subprocess
 from pathlib import Path
@@ -99,67 +100,22 @@ def scan_module(
     profile = profile or detect_module(root_p)
     config = load_config(root_p)
     findings: list[Finding] = list(config.problems)
-
-    github_mode = profile.is_git or profile.is_githubish or bool(require_headers)
-    if require_headers is False:
-        github_mode = False
-    if require_headers is None and not github_mode:
-        github_mode = "readme" in profile.signals  # still soft-scan an ecosystem module with a README
-
+    github_mode = _github_mode(profile, require_headers)
     target_ver = (expected_version or profile.declared_version or "").strip()
-    versions_in_files: dict[str, list[tuple[str, int]]] = {}
 
     candidates, source = _list_files(Path(root).expanduser(), root_p)
     profile.signals.append(f"files:{source}")
-    texts: list[tuple[Path, str, str]] = []
-    skipped_binary = 0
-    for path in candidates:
-        rel = _rel(root_p, path)
-        if excluded(rel, config):
-            continue
-        if source == "git" and ENV_FILE.match(path.name):
-            findings.append(Finding("env_file_committed", "critical", rel, 0,
-                                    "Env file is tracked or not covered by .gitignore",
-                                    "Add it to .gitignore, untrack it (git rm --cached) and rotate its values; "
-                                    "commit a .env.example with placeholders instead."))
-        text, problem = _read_text(path)
-        if problem == "binary":
-            skipped_binary += 1
-            continue
-        if problem:
-            findings.append(Finding(problem, "medium", rel, 0,
-                                    "File could not be read as text, so it was not checked for leaks"
-                                    if problem == "unreadable_file" else
-                                    f"File is larger than {MAX_TEXT_BYTES // 1_000_000} MB and was not checked",
-                                    "Exclude it in github_contract.json with a reason, or fix the encoding."))
-            continue
-        texts.append((path, rel, text))
-    if skipped_binary:
-        profile.notes.append(f"Skipped {skipped_binary} binary file(s) (extension or NUL byte).")
-    if source == "git":
-        profile.notes.append("File list from git ls-files: .gitignore'd files are not scanned.")
+    texts = _collect_texts(root_p, candidates, source, config, profile, findings)
 
+    versions_in_files: dict[str, list[tuple[str, int]]] = {}
     manifest_versions: list[tuple[str, int, str]] = []
     for path, rel, text in texts:
-        findings.extend(_scan_lines(rel, text))
-        if path.name.lower() == "readme.md":
-            findings.extend(_scan_readme(rel, text, github_mode))
-        if path.name.lower() in MANIFEST_NAMES:
-            declared = manifest_version(path, text)
-            if declared:
-                manifest_versions.append((rel, declared[1], declared[0]))
-        if not _is_source(path) or path.name.lower() in SKIP_NAMES:
-            continue
-        if github_mode and not has_ecosystem_header(text, path):
-            findings.append(Finding(
-                "missing_header", "high" if profile.is_githubish or profile.is_git else "medium", rel, 1,
-                "Missing ecosystem file header (Project/Author/Version/Copyright)",
-                "Add banner header (github-contract header --kind ...); Version MUST match the module version"))
-        ver = extract_version(text)
-        if ver:
-            versions_in_files.setdefault(ver, []).append((rel, 1))
+        findings.extend(_check_file(path, rel, text, profile, github_mode, versions_in_files, manifest_versions))
 
-    findings.extend(_version_findings(texts, versions_in_files, manifest_versions, target_ver, github_mode))
+    if target_ver:
+        findings.extend(_drift_findings(texts, versions_in_files, manifest_versions, target_ver, github_mode))
+    elif github_mode:
+        findings.extend(_inconsistency_findings(versions_in_files, manifest_versions))
     profile.versions_found = {k: len(v) for k, v in versions_in_files.items()}
     if target_ver:
         profile.declared_version = target_ver
@@ -172,39 +128,106 @@ def scan_module(
     return profile, findings
 
 
-def _version_findings(texts, versions_in_files, manifest_versions, target_ver: str,
-                      github_mode: bool) -> list[Finding]:
-    out: list[Finding] = []
-    if target_ver:
-        for ver, files in versions_in_files.items():
-            if ver == target_ver:
-                continue
-            for rel, line in files[:30]:
-                out.append(Finding(
-                    "version_drift", "critical", rel, line,
-                    f"File Version {ver} != module version {target_ver} "
-                    "(scheme: MAJOR.FEATURES.BUGS — same in EVERY module file)",
-                    f"Set Version: {target_ver} in this file. Changelog/New-in lines may differ per file."))
-        for rel, line, ver in manifest_versions:
-            if ver != target_ver:
-                out.append(Finding(
-                    "manifest_version_drift", "critical", rel, line,
-                    f"Package version {ver} != module version {target_ver}",
-                    f"Set the package version to {target_ver} together with the file headers."))
-        if github_mode and versions_in_files:
-            for path, rel, text in texts:
-                if _is_source(path) and has_ecosystem_header(text, path) and not extract_version(text):
-                    out.append(Finding("header_missing_version", "high", rel, 1,
-                                       "Header present but no Version: x.y.z field", f"Add Version: {target_ver}"))
-    else:
-        found = set(versions_in_files) | {ver for _rel, _line, ver in manifest_versions}
-        if len(found) > 1 and github_mode:
-            out.append(Finding(
-                "version_inconsistent", "critical", ".", 0,
-                f"Multiple versions in module files and manifests: {sorted(found)}. "
-                "All files in a module must share ONE version (MAJOR.FEATURES.BUGS).",
-                "Pick the release version, bump all file headers and package manifests together"))
+def _github_mode(profile: ModuleProfile, require_headers: bool | None) -> bool:
+    """Whether headers are mandatory: git / GitHub modules, or an ecosystem module with a README."""
+    if require_headers is not None:
+        return require_headers
+    return profile.is_git or profile.is_githubish or "readme" in profile.signals
+
+
+def _collect_texts(root: Path, candidates: list[Path], source: str, config, profile: ModuleProfile,
+                   findings: list[Finding]) -> list[tuple[Path, str, str]]:
+    """Readable text files; committed .env files, unreadable and oversized files become findings."""
+    texts: list[tuple[Path, str, str]] = []
+    skipped_binary = 0
+    for path in candidates:
+        rel = _rel(root, path)
+        if excluded(rel, config):
+            continue
+        if source == "git" and ENV_FILE.match(path.name):
+            findings.append(Finding("env_file_committed", "critical", rel, 0,
+                                    "Env file is tracked or not covered by .gitignore",
+                                    "Add it to .gitignore, untrack it (git rm --cached) and rotate its values; "
+                                    "commit a .env.example with placeholders instead."))
+        text, problem = _read_text(path)
+        if problem == "binary":
+            skipped_binary += 1
+        elif problem:
+            findings.append(_unchecked_file(rel, problem))
+        else:
+            texts.append((path, rel, text))
+    if skipped_binary:
+        profile.notes.append(f"Skipped {skipped_binary} binary file(s) (extension or NUL byte).")
+    if source == "git":
+        profile.notes.append("File list from git ls-files: .gitignore'd files are not scanned.")
+    return texts
+
+
+def _unchecked_file(rel: str, problem: str) -> Finding:
+    message = ("File could not be read as text, so it was not checked for leaks" if problem == "unreadable_file"
+               else f"File is larger than {MAX_TEXT_BYTES // 1_000_000} MB and was not checked")
+    return Finding(problem, "medium", rel, 0, message,
+                   "Exclude it in github_contract.json with a reason, or fix the encoding.")
+
+
+def _check_file(path: Path, rel: str, text: str, profile: ModuleProfile, github_mode: bool,
+                versions_in_files: dict[str, list[tuple[str, int]]],
+                manifest_versions: list[tuple[str, int, str]]) -> list[Finding]:
+    """Leaks, README, manifest version and header of one file; records versions as it goes."""
+    out = _scan_lines(rel, text)
+    name = path.name.lower()
+    if name == "readme.md":
+        out.extend(_scan_readme(rel, text, github_mode))
+    if name in MANIFEST_NAMES:
+        declared = manifest_version(path, text)
+        if declared:
+            manifest_versions.append((rel, declared[1], declared[0]))
+    if not _is_source(path) or name in SKIP_NAMES:
+        return out
+    if github_mode and not has_ecosystem_header(text, path):
+        out.append(Finding(
+            "missing_header", "high" if profile.is_githubish or profile.is_git else "medium", rel, 1,
+            "Missing ecosystem file header (Project/Author/Version/Copyright)",
+            "Add banner header (github-contract header --kind ...); Version MUST match the module version"))
+    ver = extract_version(text)
+    if ver:
+        versions_in_files.setdefault(ver, []).append((rel, 1))
     return out
+
+
+def _drift_findings(texts, versions_in_files, manifest_versions, target_ver: str,
+                    github_mode: bool) -> list[Finding]:
+    out: list[Finding] = []
+    for ver, files in versions_in_files.items():
+        if ver == target_ver:
+            continue
+        out.extend(Finding(
+            "version_drift", "critical", rel, line,
+            f"File Version {ver} != module version {target_ver} "
+            "(scheme: MAJOR.FEATURES.BUGS — same in EVERY module file)",
+            f"Set Version: {target_ver} in this file. Changelog/New-in lines may differ per file.")
+            for rel, line in files[:30])
+    out.extend(Finding("manifest_version_drift", "critical", rel, line,
+                       f"Package version {ver} != module version {target_ver}",
+                       f"Set the package version to {target_ver} together with the file headers.")
+               for rel, line, ver in manifest_versions if ver != target_ver)
+    if github_mode and versions_in_files:
+        out.extend(Finding("header_missing_version", "high", rel, 1,
+                           "Header present but no Version: x.y.z field", f"Add Version: {target_ver}")
+                   for path, rel, text in texts
+                   if _is_source(path) and has_ecosystem_header(text, path) and not extract_version(text))
+    return out
+
+
+def _inconsistency_findings(versions_in_files, manifest_versions) -> list[Finding]:
+    found = set(versions_in_files) | {ver for _rel, _line, ver in manifest_versions}
+    if len(found) <= 1:
+        return []
+    return [Finding(
+        "version_inconsistent", "critical", ".", 0,
+        f"Multiple versions in module files and manifests: {sorted(found)}. "
+        "All files in a module must share ONE version (MAJOR.FEATURES.BUGS).",
+        "Pick the release version, bump all file headers and package manifests together")]
 
 
 def _scan_lines(rel: str, text: str) -> list[Finding]:
@@ -233,18 +256,21 @@ def _scan_lines(rel: str, text: str) -> list[Finding]:
     return out
 
 
+def _mask(match: re.Match[str], rule) -> str:
+    """Keep the context around a secret, show only its first characters."""
+    whole = match.group(0)
+    if "v" in rule.pattern.groupindex and match.group("v"):
+        start, end = match.span("v")
+        offset = match.start()
+        return whole[:start - offset] + match.group("v")[:2] + "***" + whole[end - offset:]
+    return whole[:4] + "***"
+
+
 def _redacted(line: str, rules) -> str:
     """Snippet with every matched secret masked, so the report never repeats it."""
     text = line.strip()
     for rule in rules:
-        def mask(match: re.Match[str]) -> str:
-            whole = match.group(0)
-            if "v" in rule.pattern.groupindex and match.group("v"):
-                start, end = match.span("v")
-                offset = match.start()
-                return whole[:start - offset] + match.group("v")[:2] + "***" + whole[end - offset:]
-            return whole[:4] + "***"
-        text = rule.pattern.sub(mask, text)
+        text = rule.pattern.sub(functools.partial(_mask, rule=rule), text)
     return re.sub(r"[A-Za-z0-9+/_-]{24,}", lambda m: m.group(0)[:4] + "***", text)[:160]
 
 

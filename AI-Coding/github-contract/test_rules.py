@@ -181,7 +181,7 @@ class ScanTests(Repo):
     def test_readme_needs_real_license_support_and_title_version(self) -> None:
         self.write("README.md", "# Probe\n\nPlease submit issues; rate limit 1.2.3 applies.\n")
         found = set(self.rules())
-        self.assertTrue({"readme_missing_license", "readme_missing_support", "readme_missing_version"} <= found)
+        self.assertLessEqual({"readme_missing_license", "readme_missing_support", "readme_missing_version"}, found)
 
     def test_gate_only_reports_changed_files(self) -> None:
         self.write("old.py", HEADER + 'IP = "10.1.' + '2.3"\n')

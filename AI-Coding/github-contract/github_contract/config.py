@@ -66,21 +66,28 @@ def load_config(root: Path) -> ContractConfig:
         return config
     if not isinstance(data, dict):
         data = {}
-    for key in ("scan_exclude", "exceptions"):
-        items = data.get(key, [])
-        for index, item in enumerate(items if isinstance(items, list) else []):
-            path = str(item.get("path", "")).strip() if isinstance(item, dict) else ""
-            reason = str(item.get("reason", "")).strip() if isinstance(item, dict) else ""
-            if not path or len(reason) < 3:
-                config.problems.append(Finding(f"invalid_{key}", "high", CONFIG_FILE, 0,
-                                               f"{key}[{index}] needs a path and a reason; it is ignored",
-                                               'Add {"path": "<glob>", "reason": "<why>"}.'))
-                continue
-            if key == "scan_exclude":
-                config.scan_exclude.append(path)
-            else:
-                config.exceptions.append((str(item.get("rule") or "*"), path))
+    for path, _rule in _entries(data, "scan_exclude", config):
+        config.scan_exclude.append(path)
+    for path, rule in _entries(data, "exceptions", config):
+        config.exceptions.append((rule, path))
     return config
+
+
+def _entries(data: dict[str, Any], key: str, config: ContractConfig) -> list[tuple[str, str]]:
+    """(path, rule) of every reasoned entry; entries without path or reason are reported."""
+    items = data.get(key, [])
+    result: list[tuple[str, str]] = []
+    for index, item in enumerate(items if isinstance(items, list) else []):
+        entry = item if isinstance(item, dict) else {}
+        path = str(entry.get("path", "")).strip()
+        reason = str(entry.get("reason", "")).strip()
+        if path and len(reason) >= 3:
+            result.append((path, str(entry.get("rule") or "*")))
+            continue
+        config.problems.append(Finding(f"invalid_{key}", "high", CONFIG_FILE, 0,
+                                       f"{key}[{index}] needs a path and a reason; it is ignored",
+                                       'Add {"path": "<glob>", "reason": "<why>"}.'))
+    return result
 
 
 def excluded(rel: str, config: ContractConfig) -> bool:

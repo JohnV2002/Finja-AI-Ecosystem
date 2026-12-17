@@ -136,7 +136,8 @@ def handle_stop(ev: dict[str, Any]) -> int:
         if changed == []:
             return 0  # nothing edited since HEAD: old debt is not this turn's job
         prof, findings = scan_module(root, profile=prof, only=changed)
-    except Exception as exc:  # noqa: BLE001 - a broken gate must be reported, never pass silently
+    # A broken gate must be reported, never pass silently: catch everything the scan can raise.
+    except Exception as exc:  # noqa: BLE001
         if repeated:
             return 0  # already reported once this turn; do not trap the agent in a loop
         _emit(ev, {"decision": decision, "reason": (
