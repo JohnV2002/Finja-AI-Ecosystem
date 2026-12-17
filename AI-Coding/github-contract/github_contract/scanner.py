@@ -6,8 +6,17 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  github-contract / scanner
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.3.0
+  Version: 1.4.0
   Description: Scan for missing headers, version drift, secret leaks, README gaps.
+
+  New in v1.4.0:
+    - Leak rules from rules.py (provider tokens, URL credentials, env
+      secrets, LAN addresses and host names), committed .env files
+    - github_contract.json exclusions/exceptions and inline allows
+    - Package manifest versions, Kotlin/Gradle and more file types
+    - UTF-16 text, unreadable and oversized files reported, not hidden
+    - README: license, support and version in the title checked exactly
+    - only= limits findings to changed files (gate)
 
   New in v1.2.0:
     - Skip binary files (extension list + NUL byte) and .gitignore'd files (git ls-files)
@@ -35,58 +44,30 @@
 
 from __future__ import annotations
 
+import functools
 import re
 import subprocess
 from pathlib import Path
 
+from .config import CONFIG_FILE, apply_exceptions, excluded, inline_allowed, load_config
 from .detect import SKIP, detect_module
 from .headers import extract_version, has_ecosystem_header
+from .manifests import MANIFEST_NAMES, manifest_version
 from .models import Finding, ModuleProfile, SEVERITY_ORDER
+from .rules import path_hit, secret_hits
 
 SOURCE_SUFFIX = {
-    ".py",
-    ".bat",
-    ".cmd",
-    ".html",
-    ".htm",
-    ".js",
-    ".jsx",
-    ".ts",
-    ".tsx",
-    ".ps1",
-    ".sh",
-    ".css",
-    ".php",
-    ".c",
-    ".cc",
-    ".cpp",
-    ".h",
-    ".hpp",
-    ".java",
-    ".cs",
-    ".go",
-    ".rs",
-    ".vue",
-    ".svelte",
-    ".yml",
-    ".yaml",
-    ".toml",
-    ".svg",
+    ".py", ".bat", ".cmd", ".html", ".htm", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".ps1", ".psm1",
+    ".sh", ".css", ".scss", ".sass", ".less", ".php", ".c", ".cc", ".cpp", ".h", ".hpp", ".java", ".kt",
+    ".kts", ".gradle", ".cs", ".go", ".rs", ".swift", ".dart", ".rb", ".lua", ".gd", ".sql", ".vue",
+    ".svelte", ".yml", ".yaml", ".toml", ".properties", ".svg",
 }
+SOURCE_NAMES = {"dockerfile", "makefile"}
 
-SOURCE_NAMES = {
-    "dockerfile",
-    "makefile",
-}
+# Data, lock and generated files never carry a header.
+SKIP_NAMES = {"package-lock.json", "yarn.lock", "shape_template.json", "gradle-wrapper.properties"}
 
-# skip pure data / generated
-SKIP_NAMES = {
-    "package-lock.json",
-    "yarn.lock",
-    "shape_template.json",
-}
-
-# Binary assets are never read as text: random bytes "contain" paths like M:\.
+# Binary assets are never read as text: random bytes "contain" drive-letter paths.
 BINARY_SUFFIX = {
     ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".bmp", ".tif", ".tiff",
     ".avif", ".heic", ".psd", ".woff", ".woff2", ".ttf", ".otf", ".eot",
@@ -96,78 +77,14 @@ BINARY_SUFFIX = {
     ".sqlite", ".sqlite3", ".db", ".pyc", ".pyd", ".class", ".wasm", ".blend",
 }
 NUL_SNIFF_BYTES = 8192
-
-SECRET_PATTERNS: list[tuple[str, re.Pattern[str], str]] = [
-    (
-        "private_key_block",
-        re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
-        "Private key material must never be committed",
-    ),
-    (
-        "aws_key",
-        re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
-        "Looks like AWS access key id",
-    ),
-    (
-        "generic_api_key_assign",
-        re.compile(
-            r"(?i)(api[_-]?key|secret[_-]?key|client_secret|access_token|auth_token)\s*[=:]\s*['\"][^'\"]{12,}['\"]"
-        ),
-        "Hard-coded secret assignment — use env / .env (gitignored)",
-    ),
-    (
-        "bearer_literal",
-        # real tokens only — not prose "Bearer token" documentation
-        re.compile(r"(?i)bearer\s+[a-z0-9\-._~+/]{20,}=*"),
-        "Bearer token literal",
-    ),
-    (
-        "oauth_password",
-        re.compile(r"(?i)oauth:[a-z0-9]{20,}"),
-        "Twitch-style oauth: token literal",
-    ),
-    (
-        "connection_string",
-        re.compile(r"(?i)(mongodb(\+srv)?://|postgres://|mysql://)[^\s'\"]+"),
-        "Database connection string with credentials?",
-    ),
-]
-
-PRIVATE_PATH_RE = re.compile(
-    r"(?i)(?<![A-Z0-9])[A-Z]:[\\/]|"
-    r"\\\\[A-Z0-9._-]+[\\/]|"
-    r"(?<![A-Z0-9:/.])/(?:users|home)/[A-Z0-9._-]+(?:[\\/]|$)|"
-    r"\b192\.168\.\d{1,3}\.\d{1,3}\b|"
-    r"\b10\.\d{1,3}\.\d{1,3}\.\d{1,3}\b|"
-    r"\b172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}\b"
-)
-
-PRIVATE_PATH_ALLOW_HINTS = (
-    "path/to",
-    "path\\to",
-    "<repo-path>",
-    "<project-path>",
-    "your/path",
-    "your\\path",
-    "%userprofile%",
-    "$env:userprofile",
-    "$home",
-    "${home}",
-    "path.home",
-)
-
-# allow example placeholders
-ALLOW_SECRET_HINTS = (
-    "example",
-    "changeme",
-    "your_",
-    "xxx",
-    "placeholder",
-    "dummy",
-    "notasecret",
-    "sk-...",
-    "paste",
-)
+MAX_TEXT_BYTES = 5_000_000
+# .env files hold real values; templates are fine.
+ENV_FILE = re.compile(r"^\.env(?:\.(?!example$|sample$|template$|dist$)[\w.-]+)?$", re.IGNORECASE)
+PATH_MESSAGES = {
+    "private_path": "Private machine path (drive, UNC share or home directory)",
+    "lan_address": "Private LAN / VPN address",
+    "lan_host": "LAN host name (.lan, .local, .internal, .home.arpa)",
+}
 
 
 def scan_module(
@@ -176,129 +93,185 @@ def scan_module(
     expected_version: str = "",
     profile: ModuleProfile | None = None,
     require_headers: bool | None = None,
+    only: list[str] | None = None,
 ) -> tuple[ModuleProfile, list[Finding]]:
+    """Scan a module. ``only`` (project-relative paths) keeps findings for those files plus module-wide ones."""
     root_p = Path(root).expanduser().resolve()
     profile = profile or detect_module(root_p)
-    findings: list[Finding] = []
-
-    # When is this contract mandatory?
-    github_mode = profile.is_git or profile.is_githubish or bool(
-        require_headers
-    )
-    if require_headers is False:
-        github_mode = False
-    if require_headers is None and not github_mode:
-        # still soft-scan if README exists (ecosystem module)
-        github_mode = "readme" in profile.signals
-
+    config = load_config(root_p)
+    findings: list[Finding] = list(config.problems)
+    github_mode = _github_mode(profile, require_headers)
     target_ver = (expected_version or profile.declared_version or "").strip()
-    versions_in_files: dict[str, list[str]] = {}
 
     candidates, source = _list_files(Path(root).expanduser(), root_p)
     profile.signals.append(f"files:{source}")
-    texts: list[tuple[Path, str, str]] = []
-    skipped_binary = 0
-    for path in candidates:
-        text = _read_text(path)
-        if text is None:
-            skipped_binary += 1
-            continue
-        texts.append((path, _rel(root_p, path), text))
-    if skipped_binary:
-        profile.notes.append(f"Skipped {skipped_binary} binary file(s) (extension or NUL byte).")
-    if source == "git":
-        profile.notes.append("File list from git ls-files: .gitignore'd files are not scanned.")
+    texts = _collect_texts(root_p, candidates, source, config, profile, findings)
 
+    versions_in_files: dict[str, list[tuple[str, int]]] = {}
+    manifest_versions: list[tuple[str, int, str]] = []
     for path, rel, text in texts:
+        findings.extend(_check_file(path, rel, text, profile, github_mode, versions_in_files, manifest_versions))
 
-        # secrets always (skip our own pattern-definition files)
-        if not rel.replace("\\", "/").endswith("github_contract/scanner.py"):
-            findings.extend(_scan_secrets(rel, text))
-            findings.extend(_scan_private_paths(rel, text))
-
-        if path.name.lower() in {"readme.md"}:
-            findings.extend(_scan_readme(rel, text, github_mode))
-
-        if not _is_source(path):
-            continue
-        if path.name in SKIP_NAMES:
-            continue
-
-        # headers
-        if github_mode and not has_ecosystem_header(text, path):
-            findings.append(
-                Finding(
-                    rule="missing_header",
-                    severity="high" if profile.is_githubish or profile.is_git else "medium",
-                    path=rel,
-                    line=1,
-                    message="Missing ecosystem file header (Project/Author/Version/Copyright)",
-                    suggestion="Add banner header; Version MUST match module version MAJOR.FEATURES.BUGS",
-                )
-            )
-
-        ver = extract_version(text)
-        if ver:
-            versions_in_files.setdefault(ver, []).append(rel)
-
-    # version unity
     if target_ver:
-        for ver, files in versions_in_files.items():
-            if ver != target_ver:
-                for f in files[:30]:
-                    findings.append(
-                        Finding(
-                            rule="version_drift",
-                            severity="critical",
-                            path=f,
-                            line=0,
-                            message=(
-                                f"File Version {ver} != module version {target_ver} "
-                                f"(scheme: MAJOR.FEATURES.BUGS — same in EVERY module file)"
-                            ),
-                            suggestion=(
-                                f"Set Version: {target_ver} in this file. "
-                                "Changelog/New-in lines may differ per file."
-                            ),
-                        )
-                    )
-        # files with header missing version while others have target
-        if github_mode and versions_in_files:
-            for path, rel, text in texts:
-                if not _is_source(path):
-                    continue
-                if has_ecosystem_header(text, path) and not extract_version(text):
-                    findings.append(
-                        Finding(
-                            rule="header_missing_version",
-                            severity="high",
-                            path=rel,
-                            line=1,
-                            message="Header present but no Version: x.y.z field",
-                            suggestion=f"Add Version: {target_ver}",
-                        )
-                    )
-    elif len(versions_in_files) > 1 and github_mode:
-        findings.append(
-            Finding(
-                rule="version_inconsistent",
-                severity="critical",
-                path=".",
-                line=0,
-                message=(
-                    f"Multiple versions in module files: {sorted(versions_in_files.keys())}. "
-                    "All files in a module must share ONE version (MAJOR.FEATURES.BUGS)."
-                ),
-                suggestion="Pick release version, bump all file headers + pyproject together",
-            )
-        )
-
+        findings.extend(_drift_findings(texts, versions_in_files, manifest_versions, target_ver, github_mode))
+    elif github_mode:
+        findings.extend(_inconsistency_findings(versions_in_files, manifest_versions))
     profile.versions_found = {k: len(v) for k, v in versions_in_files.items()}
     if target_ver:
         profile.declared_version = target_ver
 
+    findings = apply_exceptions(findings, config)
+    if only is not None:
+        keep = {p.replace("\\", "/") for p in only}
+        findings = [f for f in findings if f.path in keep or f.path in (".", CONFIG_FILE)]
     findings.sort(key=lambda f: (SEVERITY_ORDER.get(f.severity, 99), f.path, f.line))
     return profile, findings
+
+
+def _github_mode(profile: ModuleProfile, require_headers: bool | None) -> bool:
+    """Whether headers are mandatory: git / GitHub modules, or an ecosystem module with a README."""
+    if require_headers is not None:
+        return require_headers
+    return profile.is_git or profile.is_githubish or "readme" in profile.signals
+
+
+def _collect_texts(root: Path, candidates: list[Path], source: str, config, profile: ModuleProfile,
+                   findings: list[Finding]) -> list[tuple[Path, str, str]]:
+    """Readable text files; committed .env files, unreadable and oversized files become findings."""
+    texts: list[tuple[Path, str, str]] = []
+    skipped_binary = 0
+    for path in candidates:
+        rel = _rel(root, path)
+        if excluded(rel, config):
+            continue
+        if source == "git" and ENV_FILE.match(path.name):
+            findings.append(Finding("env_file_committed", "critical", rel, 0,
+                                    "Env file is tracked or not covered by .gitignore",
+                                    "Add it to .gitignore, untrack it (git rm --cached) and rotate its values; "
+                                    "commit a .env.example with placeholders instead."))
+        text, problem = _read_text(path)
+        if problem == "binary":
+            skipped_binary += 1
+        elif problem:
+            findings.append(_unchecked_file(rel, problem))
+        else:
+            texts.append((path, rel, text))
+    if skipped_binary:
+        profile.notes.append(f"Skipped {skipped_binary} binary file(s) (extension or NUL byte).")
+    if source == "git":
+        profile.notes.append("File list from git ls-files: .gitignore'd files are not scanned.")
+    return texts
+
+
+def _unchecked_file(rel: str, problem: str) -> Finding:
+    message = ("File could not be read as text, so it was not checked for leaks" if problem == "unreadable_file"
+               else f"File is larger than {MAX_TEXT_BYTES // 1_000_000} MB and was not checked")
+    return Finding(problem, "medium", rel, 0, message,
+                   "Exclude it in github_contract.json with a reason, or fix the encoding.")
+
+
+def _check_file(path: Path, rel: str, text: str, profile: ModuleProfile, github_mode: bool,
+                versions_in_files: dict[str, list[tuple[str, int]]],
+                manifest_versions: list[tuple[str, int, str]]) -> list[Finding]:
+    """Leaks, README, manifest version and header of one file; records versions as it goes."""
+    out = _scan_lines(rel, text)
+    name = path.name.lower()
+    if name == "readme.md":
+        out.extend(_scan_readme(rel, text, github_mode))
+    if name in MANIFEST_NAMES:
+        declared = manifest_version(path, text)
+        if declared:
+            manifest_versions.append((rel, declared[1], declared[0]))
+    if not _is_source(path) or name in SKIP_NAMES:
+        return out
+    if github_mode and not has_ecosystem_header(text, path):
+        out.append(Finding(
+            "missing_header", "high" if profile.is_githubish or profile.is_git else "medium", rel, 1,
+            "Missing ecosystem file header (Project/Author/Version/Copyright)",
+            "Add banner header (github-contract header --kind ...); Version MUST match the module version"))
+    ver = extract_version(text)
+    if ver:
+        versions_in_files.setdefault(ver, []).append((rel, 1))
+    return out
+
+
+def _drift_findings(texts, versions_in_files, manifest_versions, target_ver: str,
+                    github_mode: bool) -> list[Finding]:
+    out: list[Finding] = []
+    for ver, files in versions_in_files.items():
+        if ver == target_ver:
+            continue
+        out.extend(Finding(
+            "version_drift", "critical", rel, line,
+            f"File Version {ver} != module version {target_ver} "
+            "(scheme: MAJOR.FEATURES.BUGS — same in EVERY module file)",
+            f"Set Version: {target_ver} in this file. Changelog/New-in lines may differ per file.")
+            for rel, line in files[:30])
+    out.extend(Finding("manifest_version_drift", "critical", rel, line,
+                       f"Package version {ver} != module version {target_ver}",
+                       f"Set the package version to {target_ver} together with the file headers.")
+               for rel, line, ver in manifest_versions if ver != target_ver)
+    if github_mode and versions_in_files:
+        out.extend(Finding("header_missing_version", "high", rel, 1,
+                           "Header present but no Version: x.y.z field", f"Add Version: {target_ver}")
+                   for path, rel, text in texts
+                   if _is_source(path) and has_ecosystem_header(text, path) and not extract_version(text))
+    return out
+
+
+def _inconsistency_findings(versions_in_files, manifest_versions) -> list[Finding]:
+    found = set(versions_in_files) | {ver for _rel, _line, ver in manifest_versions}
+    if len(found) <= 1:
+        return []
+    return [Finding(
+        "version_inconsistent", "critical", ".", 0,
+        f"Multiple versions in module files and manifests: {sorted(found)}. "
+        "All files in a module must share ONE version (MAJOR.FEATURES.BUGS).",
+        "Pick the release version, bump all file headers and package manifests together")]
+
+
+def _scan_lines(rel: str, text: str) -> list[Finding]:
+    """Secret and private-path findings, honouring inline allows with a reason."""
+    out: list[Finding] = []
+    lines = text.splitlines()
+    for index, line in enumerate(lines):
+        if len(line) > 4000:
+            continue
+        hits = secret_hits(line)
+        kind = path_hit(line)
+        if not hits and not kind:
+            continue
+        allowed = inline_allowed(lines, index)
+        for rule in hits:
+            if rule.rule not in allowed:
+                out.append(Finding(rule.rule, rule.severity, rel, index + 1, rule.message,
+                                   "Move it to runtime config (env / OpenBao) and rotate it; never commit",
+                                   _redacted(line, hits)))
+        if kind and kind not in allowed:
+            # Internal DNS names document a design; addresses and machine paths point at one machine.
+            out.append(Finding(kind, "medium" if kind == "lan_host" else "high", rel, index + 1, PATH_MESSAGES[kind],
+                               "Use placeholders (path/to/..., <host>) or runtime config; "
+                               "no personal paths or LAN details in GitHub trees",
+                               _redacted(line, hits)))
+    return out
+
+
+def _mask(match: re.Match[str], rule) -> str:
+    """Keep the context around a secret, show only its first characters."""
+    whole = match.group(0)
+    if "v" in rule.pattern.groupindex and match.group("v"):
+        start, end = match.span("v")
+        offset = match.start()
+        return whole[:start - offset] + match.group("v")[:2] + "***" + whole[end - offset:]
+    return whole[:4] + "***"
+
+
+def _redacted(line: str, rules) -> str:
+    """Snippet with every matched secret masked, so the report never repeats it."""
+    text = line.strip()
+    for rule in rules:
+        text = rule.pattern.sub(functools.partial(_mask, rule=rule), text)
+    return re.sub(r"[A-Za-z0-9+/_-]{24,}", lambda m: m.group(0)[:4] + "***", text)[:160]
 
 
 def _keep(p: Path) -> bool:
@@ -364,17 +337,57 @@ def _list_files(given: Path, root: Path) -> tuple[list[Path], str]:
     return list(_iter_files(root)), "walk"
 
 
-def _read_text(path: Path) -> str | None:
-    """Text content, or None for binaries (known extension or NUL byte) and unreadable files."""
-    if path.suffix.lower() in BINARY_SUFFIX:
+def changed_files(root: str | Path) -> list[str] | None:
+    """Module-relative files changed against HEAD plus untracked ones; None outside git."""
+    base = Path(root).expanduser().resolve()
+    top = _git_toplevel(base)
+    if top is None:
         return None
+    cmd = ["git", "-c", f"safe.directory={top.as_posix()}", "-C", str(base),
+           "status", "--porcelain", "-z", "-uall", "--", "."]
     try:
+        proc = subprocess.run(cmd, capture_output=True, timeout=60, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    out: list[str] = []
+    entries = proc.stdout.split(b"\0")
+    index = 0
+    while index < len(entries):
+        entry = entries[index].decode("utf-8", errors="surrogateescape")
+        index += 1
+        if len(entry) < 4:
+            continue
+        if entry[0] in "RC":
+            index += 1  # rename/copy: the next entry is the old name
+        if entry[:2].strip() == "D":
+            continue
+        try:
+            out.append((top / entry[3:]).resolve().relative_to(base).as_posix())
+        except ValueError:
+            continue
+    return out
+
+
+def _read_text(path: Path) -> tuple[str, str]:
+    """(text, problem): problem is '', 'binary', 'unreadable_file' or 'large_file_skipped'."""
+    if path.suffix.lower() in BINARY_SUFFIX:
+        return "", "binary"
+    try:
+        if path.stat().st_size > MAX_TEXT_BYTES:
+            return "", "large_file_skipped"
         data = path.read_bytes()
     except OSError:
-        return None
+        return "", "unreadable_file"
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):  # UTF-16 text (PowerShell, .reg) has NUL bytes
+        try:
+            return data.decode("utf-16"), ""
+        except UnicodeDecodeError:
+            return "", "unreadable_file"
     if b"\0" in data[:NUL_SNIFF_BYTES]:
-        return None
-    return data.decode("utf-8-sig", errors="ignore")
+        return "", "binary"
+    return data.decode("utf-8-sig", errors="ignore"), ""
 
 
 def _rel(root: Path, path: Path) -> str:
@@ -388,111 +401,21 @@ def _is_source(path: Path) -> bool:
     return path.suffix.lower() in SOURCE_SUFFIX or path.name.lower() in SOURCE_NAMES
 
 
-def _scan_secrets(rel: str, text: str) -> list[Finding]:
-    out: list[Finding] = []
-    # skip docs that only mention patterns
-    if rel.lower().endswith((".md", ".txt")) and "example" in text[:200].lower():
-        pass
-    for i, line in enumerate(text.splitlines(), 1):
-        low = line.lower()
-        if any(a in low for a in ALLOW_SECRET_HINTS):
-            continue
-        if line.strip().startswith("#") and "example" in low:
-            continue
-        for rule, pat, msg in SECRET_PATTERNS:
-            if pat.search(line):
-                out.append(
-                    Finding(
-                        rule=rule,
-                        severity="critical",
-                        path=rel,
-                        line=i,
-                        message=msg,
-                        snippet=line.strip()[:160],
-                        suggestion="Move to env / private/ / secrets manager; never commit",
-                    )
-                )
-    return out
-
-
-def _scan_private_paths(rel: str, text: str) -> list[Finding]:
-    out: list[Finding] = []
-    if rel.lower().endswith((".md",)):
-        # docs often show example paths — only flag strong machine markers
-        for i, line in enumerate(text.splitlines(), 1):
-            if PRIVATE_PATH_RE.search(line):
-                low = line.lower()
-                if any(hint in low for hint in PRIVATE_PATH_ALLOW_HINTS):
-                    continue
-                out.append(
-                    Finding(
-                        rule="private_path",
-                        severity="medium",
-                        path=rel,
-                        line=i,
-                        message="Machine-specific path in docs — prefer placeholders",
-                        snippet=line.strip()[:160],
-                        suggestion="Use path/to/... or env-based examples",
-                    )
-                )
-        return out
-    for i, line in enumerate(text.splitlines(), 1):
-        if PRIVATE_PATH_RE.search(line):
-            low = line.lower()
-            if any(hint in low for hint in PRIVATE_PATH_ALLOW_HINTS):
-                continue
-            out.append(
-                Finding(
-                    rule="private_path",
-                    severity="high",
-                    path=rel,
-                    line=i,
-                    message="Possible private machine path / LAN IP in source",
-                    snippet=line.strip()[:160],
-                    suggestion="No personal paths in production/GitHub trees",
-                )
-            )
-    return out
-
-
 def _scan_readme(rel: str, text: str, github_mode: bool) -> list[Finding]:
     out: list[Finding] = []
     if not github_mode:
         return out
-    low = text.lower()
-    if "license" not in low and "mit" not in low:
-        out.append(
-            Finding(
-                rule="readme_missing_license",
-                severity="medium",
-                path=rel,
-                line=0,
-                message="README missing License section",
-                suggestion="Add ## License with MIT (c) J. Apps + link to LICENSE",
-            )
-        )
-    if "support" not in low and "jappshome" not in low and "contact@" not in low:
-        out.append(
-            Finding(
-                rule="readme_missing_support",
-                severity="low",
-                path=rel,
-                line=0,
-                message="README missing Support & Contact block",
-                suggestion="Add Email / Website / Buy Me a Coffee (J. Apps standard)",
-            )
-        )
-    if not re.search(r"\bv?\d+\.\d+\.\d+\b", text[:3000]):
-        out.append(
-            Finding(
-                rule="readme_missing_version",
-                severity="medium",
-                path=rel,
-                line=0,
-                message="README should state module version (MAJOR.FEATURES.BUGS)",
-                suggestion="Title like: # Finja Weather API v1.0.0",
-            )
-        )
+    if not re.search(r"(?im)^#{1,3}\s*(?:[^\w\s]\s*)?licen[cs]e\b", text) and not re.search(r"\bMIT\b", text):
+        out.append(Finding("readme_missing_license", "medium", rel, 0, "README missing License section",
+                           "Add ## License with MIT (c) J. Apps + link to LICENSE"))
+    if not re.search(r"(?im)^#{1,3}\s*(?:[^\w\s]\s*)?support\b", text) and "contact@" not in text.lower():
+        out.append(Finding("readme_missing_support", "low", rel, 0, "README missing Support & Contact block",
+                           "Add Email / Website / Buy Me a Coffee (J. Apps standard)"))
+    title = next((line for line in text.splitlines() if line.startswith("# ")), "")
+    if not re.search(r"\bv?\d+\.\d+\.\d+\b", title):
+        out.append(Finding("readme_missing_version", "medium", rel, 0,
+                           "README title should state the module version (MAJOR.FEATURES.BUGS)",
+                           "Title like: # Finja Weather API v1.0.0"))
     return out
 
 

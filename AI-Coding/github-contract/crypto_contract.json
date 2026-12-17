@@ -1,0 +1,14 @@
+{
+  "exempt": true,
+  "reason": "GitHub Contract tooling: a local scanner and installer; it encrypts, signs and stores nothing.",
+  "scan_exclude": [
+    {
+      "path": "test_*.py",
+      "reason": "Leak-rule tests build fake secrets on purpose to prove they are found."
+    },
+    {
+      "path": "github_contract/rules.py",
+      "reason": "Leak rule definitions contain the patterns they detect."
+    }
+  ]
+}

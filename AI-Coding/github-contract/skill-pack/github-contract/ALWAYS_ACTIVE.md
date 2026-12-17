@@ -20,8 +20,10 @@ Scheme: **MAJOR.FEATURES.BUGS** (example `1.0.0`).
 
 ## 3. No leaks
 
-No secrets, tokens, private keys, absolute drive/user paths, UNC/NAS paths,
-private LAN addresses, or real env values in the tree.
+No secrets, tokens, private keys, URL credentials, `.env` files, absolute
+drive/user paths, UNC/NAS paths, private LAN/VPN addresses, or real env values
+in the tree. False positives get a reason (`github-contract: allow <rule> <reason>`
+or `github_contract.json`), never a reworded value.
 
 ## 4. README
 
@@ -31,6 +33,7 @@ Version in title; License + Support & Contact (J. Apps) at the end.
 
 ```
 github-contract preflight .
+github-contract gate .
 github-contract scan . --version X.Y.Z
 ```
 
