@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  crypto_contract / rules.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.6.0
+  Version: 0.7.0
   Description: Language-neutral scanner rules for the pq-hybrid-2026 profile.
 
   New in v0.1.0:

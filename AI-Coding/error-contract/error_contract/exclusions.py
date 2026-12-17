@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  error_contract/exclusions.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.4.0
+  Version: 1.5.0
   Description:
     Per-project scan exclusions. Every entry needs a reason, and every
     scan reports what it excluded, so nothing disappears silently.

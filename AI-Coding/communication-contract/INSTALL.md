@@ -1,7 +1,7 @@
-# Communication Contract v0.4.0 — Install Guide
+# Communication Contract v0.5.0 — Install Guide
 
 **Project:** J. Apps - AI-Coding Tooling
-**Version:** 0.4.0
+**Version:** 0.5.0
 
 From this module, in a normal PowerShell window (agent apps may redirect their
 AppData writes into a private sandbox):
@@ -10,8 +10,8 @@ AppData writes into a private sandbox):
 powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
 ```
 
-Default engines are Claude, Codex and Kimi; add Grok with
-`-Engines claude,codex,kimi,grok`. The script
+Default engines are Claude, Codex, Grok, Kimi and Antigravity; apps that are not
+installed are skipped. Pick some with `-Engines claude,codex`. The script
 
 1. copies the engine to `%LOCALAPPDATA%\J. Apps\AI-Coding\communication-contract`,
 2. installs the CLI (`communication-contract`, or `python -m communication_contract`),
@@ -25,6 +25,7 @@ Default engines are Claude, Codex and Kimi; add Grok with
 | Codex | Start a new task; rules in `~/.codex/AGENTS.md`. |
 | Kimi Desktop | Restart the app; paste `skill-pack/communication-contract/ALWAYS_ACTIVE.md` into Kimi's custom instructions if it should always apply. |
 | Grok | Reload hooks or start a new session. |
+| Antigravity | Restart the app. Each contract is a global plugin in `~/.gemini/config/plugins/<contract>/` (skill, always-on rule in `rules/AGENTS.md`). |
 
 Re-run the script after every update; it replaces the skill copies and updates
 the marked block in place.

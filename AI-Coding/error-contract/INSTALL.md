@@ -1,8 +1,8 @@
-# Error Contract v1.4.0 — Install Guide
+# Error Contract v1.5.0 — Install Guide
 
 **Project:** J. Apps - AI-Coding Tooling  
 **Author:** J. Apps (JohnV2002 / Sodakiller1)  
-**Version:** 1.4.0
+**Version:** 1.5.0
 
 Install on any PC or laptop (Codex Desktop, Codex CLI, Grok).  
 No private machine paths are baked into this package.
@@ -47,6 +47,8 @@ python -m error_contract install-skills
 | `~\.codex\skills\error-contract\` | Codex skill |
 | `~\.codex\AGENTS.md` | Always-on policy |
 | `~\.codex\hooks.json` | Codex lifecycle hooks |
+| `%APPDATA%\kimi-desktop\daimon-share\daimon\skills\error-contract\` | Kimi Desktop skill |
+| `~\.gemini\config\plugins\error-contract\` | Antigravity plugin: skill, always-on rule, SessionStart / PostToolUse / Stop hooks |
 | PATH shim | `error-contract` command |
 | `~\.error_contract\` | Engine root, project registry, **code ledger** |
 
@@ -54,7 +56,7 @@ python -m error_contract install-skills
 
 ```powershell
 error-contract --version
-# expect: error_contract 1.4.0
+# expect: error_contract 1.5.0
 ```
 
 If missing:

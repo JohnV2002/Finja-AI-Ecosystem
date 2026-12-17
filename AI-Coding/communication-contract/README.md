@@ -1,8 +1,9 @@
-# Communication Contract 0.4.0 — Signed, declared service-to-service calls
+# Communication Contract 0.5.0 — Signed, declared service-to-service calls
 
 **Project:** J. Apps - AI-Coding Tooling · **Module:** communication-contract · **Author:** J. Apps (JohnV2002 / Sodakiller1)  
-**Version:** 0.4.0  
+**Version:** 0.5.0  
 **Description:** How J. Apps services talk to each other: declared actions, one key per caller, RFC 9421 signed requests, strict JSON Schemas, size limits, permissions and replay protection.  
+**New in 0.5.0:** `install-skills` also serves Antigravity (global plugin with skill and always-on rule); Grok, Kimi and Antigravity are default engines, apps that are not installed are skipped.  
 **New in 0.4.0:** caller keys live in OpenBao (`keys.provider = openbao`, `bao_path = comm/<service>`); `scripts/comm-keys.sh` creates, rotates and pipes them to the hosts without ever showing them. `init` now writes `openbao`.  
 **New in 0.3.1:** CM-SCHEMA-001 trusts files that check every request with a jcomm `Receiver`; smaller helpers (Sonar).  
 **New in 0.3.0:** path placeholders (`/access/{uuid}`) and query parameters checked by `params_schema`, the Java signer (`runtime/java`), refusals with COMM codes.  
@@ -134,7 +135,7 @@ themselves can render the same path at start with a read-only AppRole instead.
 | `gate` | changed files only (`--all` for everything) plus the contract | critical/high findings or contract problems |
 | `plan` | migration steps | — |
 | `preflight` | session summary, writes `.communication_contract/ACTIVE.md` | — |
-| `install-skills` | skill pack and always-active block for Codex, Grok, Claude, Kimi | — |
+| `install-skills` | skill pack and always-active block for Codex, Grok, Claude, Kimi, Antigravity | — |
 
 ## Scan rules
 

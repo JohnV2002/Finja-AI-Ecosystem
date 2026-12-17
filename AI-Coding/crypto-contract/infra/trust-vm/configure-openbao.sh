@@ -3,7 +3,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/trust-vm/configure-openbao.sh
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.6.0
+# Version: 0.7.0
 # Description: Configure OpenBao on the trust VM: raft storage, TLS 1.3 only, LAN-only firewall.
 # New in v0.1.0: Bootstrap self-signed ECDSA P-384 cert with IP/DNS SANs (replaced by OpenBao PKI later).
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.

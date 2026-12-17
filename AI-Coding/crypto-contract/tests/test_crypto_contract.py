@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  tests / test_crypto_contract.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.6.0
+  Version: 0.7.0
   Description: Scanner, secrets audit, contract and CLI tests.
 
   New in v0.1.0:
@@ -339,6 +339,17 @@ class Cli(unittest.TestCase):
             self.assertEqual(1, text.count("CRYPTO_CONTRACT_BEGIN"))
             self.assertTrue(text.startswith("# existing"))
             self.assertTrue((home / ".claude" / "skills" / "crypto-contract" / "SKILL.md").is_file())
+
+    def test_install_antigravity_plugin_and_skip_missing_apps(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home, appdata = Path(tmp) / "home", Path(tmp) / "appdata"
+            (home / ".gemini").mkdir(parents=True)
+            result = install_skills(home, engines=("antigravity", "kimi"), appdata=appdata, skip_missing=True)
+            self.assertEqual(["kimi"], result["skipped"])
+            plugin = home / ".gemini" / "config" / "plugins" / "crypto-contract"
+            self.assertTrue((plugin / "skills" / "crypto-contract" / "SKILL.md").is_file())
+            self.assertTrue((plugin / "rules" / "AGENTS.md").read_text(encoding="utf-8").strip())
+            self.assertTrue((plugin / "plugin.json").is_file())
 
     def test_install_selected_engines_including_kimi(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

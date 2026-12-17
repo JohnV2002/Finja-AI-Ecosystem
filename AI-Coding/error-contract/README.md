@@ -1,8 +1,8 @@
-# Error Contract v1.4.0
+# Error Contract v1.5.0
 
 *If it can fail, it gets a real name.*
 
-[![Version](https://img.shields.io/badge/version-1.4.0-blue.svg)](../../README.md)
+[![Version](https://img.shields.io/badge/version-1.5.0-blue.svg)](../../README.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-yellow.svg)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](../../LICENSE)
 
@@ -197,6 +197,11 @@ do not receive an error namespace, local state folder or automatic stop gate.
 ---
 
 ## 📋 Version History
+
+### v1.5.0
+
+- `install-skills` also serves Kimi Desktop (skill folder) and Antigravity (global plugin `~/.gemini/config/plugins/error-contract`: skill, always-on rule, SessionStart/PostToolUse/Stop hooks). Default engines: grok, codex, claude, kimi, antigravity; apps that are not installed are skipped.
+- The hook runner understands Antigravity payloads (`conversationId`, `toolCall`) and answers in its format (`injectSteps`, Stop `decision: continue`).
 
 ### v1.4.0
 

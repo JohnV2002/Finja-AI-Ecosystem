@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  error_contract/cli.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.4.0
+  Version: 1.5.0
   Description:
     Command-line interface: resolve, scan, ledger, reserve, install-skills, gate.
 
@@ -822,7 +822,8 @@ def build_parser() -> argparse.ArgumentParser:
         "install-skills",
         help="Install skill + ALWAYS-ACTIVE globals + PATH wrapper (no slash needed)",
     )
-    inst.add_argument("--engines", default="grok,codex,claude", help="Comma list: grok,codex,claude")
+    inst.add_argument("--engines", default="grok,codex,claude,kimi,antigravity",
+                      help="Comma list: grok,codex,claude,kimi,antigravity (missing desktop apps are skipped)")
     inst.add_argument("--engine-root", default="", help="Override path to this plugin repo")
     inst.add_argument("--no-global-agents", action="store_true", help="Skip AGENTS.md / CLAUDE.md")
     inst.add_argument(

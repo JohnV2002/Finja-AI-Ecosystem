@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  github-contract / install_skills
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.2.0
+  Version: 1.3.0
   Description: Install skill + ALWAYS ACTIVE rules + hooks for Grok/Codex/Claude.
 
   New in v1.1.0:
@@ -29,6 +29,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -46,12 +47,36 @@ def _home() -> Path:
     return Path.home()
 
 
+ENGINES = ("grok", "codex", "claude", "kimi", "antigravity")
+
+
+def _kimi_skills_root() -> Path:
+    """Kimi Desktop: its Kimi Code runtime loads this folder (extra_skill_dirs)."""
+    appdata = os.environ.get("APPDATA") or str(_home() / "AppData" / "Roaming")
+    return Path(appdata) / "kimi-desktop" / "daimon-share" / "daimon" / "skills"
+
+
+def _antigravity_config() -> Path:
+    """Antigravity global customization root (plugins/<name>/ with rules, skills, hooks)."""
+    return _home() / ".gemini" / "config"
+
+
 def target_dirs() -> dict[str, Path]:
     return {
         "grok": _home() / ".grok" / "skills" / "github-contract",
         "codex": _home() / ".codex" / "skills" / "github-contract",
         "claude": _home() / ".claude" / "skills" / "github-contract",
+        "kimi": _kimi_skills_root() / "github-contract",
     }
+
+
+def _engine_missing(name: str) -> bool:
+    """Optional desktop engines are skipped when the app is not installed."""
+    if name == "kimi":
+        return not _kimi_skills_root().parent.is_dir()
+    if name == "antigravity":
+        return not _antigravity_config().parent.is_dir()
+    return False
 
 
 def _copy_tree(src: Path, dst: Path) -> int:
@@ -250,6 +275,33 @@ def install_codex_hooks(engine_root: str) -> dict[str, str]:
     }
 
 
+def install_antigravity(engine_root: str, block: str, hooks: bool) -> dict[str, str]:
+    """One global Antigravity plugin: skill, always-on rule (rules/AGENTS.md) and hooks.json."""
+    plugin = _antigravity_config() / "plugins" / "github-contract"
+    if plugin.exists():
+        shutil.rmtree(plugin)
+    skill = plugin / "skills" / "github-contract"
+    _copy_tree(SKILL_SRC, skill)
+    (skill / "ENGINE_ROOT.txt").write_text(engine_root + "\n", encoding="utf-8")
+    (plugin / "rules").mkdir(parents=True)
+    (plugin / "rules" / "AGENTS.md").write_text(block, encoding="utf-8")
+    (plugin / "plugin.json").write_text(
+        json.dumps({"name": "github-contract", "author": "J. Apps"}, indent=2) + "\n", encoding="utf-8"
+    )
+    out = {"plugin": str(plugin)}
+    if hooks:
+        launcher = _launcher(plugin / "hooks", engine_root)
+        data = {
+            "github-contract": {
+                "SessionStart": [{"type": "command", "command": f'"{launcher}" session_start', "timeout": 45}],
+                "Stop": [{"type": "command", "command": f'"{launcher}" stop', "timeout": 120}],
+            }
+        }
+        (plugin / "hooks.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        out["hooks_json"] = str(plugin / "hooks.json")
+    return out
+
+
 def install_skills(
     *,
     engines: list[str] | None = None,
@@ -261,12 +313,17 @@ def install_skills(
         raise FileNotFoundError(f"Missing skill pack: {SKILL_SRC}")
     engine_root = str(Path(engine_root or PLUGIN_ROOT).resolve())
     wanted = set(engines or ["grok", "codex", "claude"])
+    unknown = sorted(wanted - set(ENGINES))
+    if unknown:
+        raise ValueError(f"Unknown engines: {', '.join(unknown)} (choose from {', '.join(ENGINES)})")
     results: dict[str, Any] = {
         "engine_root": engine_root,
         "skills": {},
         "globals": {},
-        "version": "1.2.0",
+        "version": "1.3.0",
+        "skipped": sorted(name for name in wanted if _engine_missing(name)),
     }
+    wanted -= set(results["skipped"])
 
     for name, dst in target_dirs().items():
         if name not in wanted:
@@ -304,6 +361,11 @@ def install_skills(
             (rd / "github-contract.md").write_text(
                 RULES_SRC.read_text(encoding="utf-8-sig"), encoding="utf-8"
             )
+
+    if "antigravity" in wanted:
+        results["antigravity"] = install_antigravity(
+            engine_root, always_active_block(engine_root), hooks=install_hooks
+        )
 
     if install_hooks:
         results["hooks"] = {}
@@ -365,6 +427,14 @@ def format_install(result: dict[str, Any]) -> str:
             lines.append(f"  [{eng}] {meta}")
         lines.append("  Codex: /hooks -> trust GitHub Contract once")
         lines.append("  Grok: new session or /hooks reload")
+    if result.get("antigravity"):
+        lines.append("")
+        lines.append("Antigravity plugin (skill + always-on rule + hooks):")
+        for k, v in result["antigravity"].items():
+            lines.append(f"  {k}: {v}")
+    if result.get("skipped"):
+        lines.append("")
+        lines.append("Skipped (app not installed): " + ", ".join(result["skipped"]))
     lines.append("")
     lines.append("CLI: github-contract preflight . | scan . | check-version .")
     return "\n".join(lines) + "\n"

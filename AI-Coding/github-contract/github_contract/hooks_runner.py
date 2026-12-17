@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  github-contract / hooks_runner
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.2.0
+  Version: 1.3.0
   Description: SessionStart preflight context + Stop gate for GitHub Contract.
 
   New in v1.1.0:
@@ -55,7 +55,24 @@ def _g(ev: dict[str, Any], *keys: str, default: Any = None) -> Any:
     return default
 
 
+def _is_antigravity(ev: dict[str, Any]) -> bool:
+    """Antigravity payloads are camelCase with conversationId."""
+    return "conversationId" in ev
+
+
+def _emit(ev: dict[str, Any], obj: dict[str, Any]) -> None:
+    global _EMITTED
+    _EMITTED = True
+    sys.stdout.write(json.dumps(obj, ensure_ascii=False))
+
+
+_EMITTED = False
+
+
 def _cwd(ev: dict[str, Any]) -> Path:
+    paths = ev.get("workspacePaths")
+    if not ev.get("cwd") and isinstance(paths, list) and paths:
+        return Path(str(paths[0])).resolve()
     for k in ("cwd", "workspaceRoot", "workspace_root"):
         v = ev.get(k)
         if v:
@@ -88,17 +105,10 @@ def handle_session_start(ev: dict[str, Any]) -> int:
         (d / "ACTIVE.md").write_text("# GitHub Contract\n\n```\n" + brief + "\n```\n", encoding="utf-8")
     except OSError:
         pass
-    sys.stdout.write(
-        json.dumps(
-            {
-                "hookSpecificOutput": {
-                    "hookEventName": "SessionStart",
-                    "additionalContext": brief,
-                }
-            },
-            ensure_ascii=False,
-        )
-    )
+    if _is_antigravity(ev):
+        _emit(ev, {"injectSteps": [{"systemMessage": {"systemMessage": brief}}]})
+        return 0
+    _emit(ev, {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": brief}})
     return 0
 
 
@@ -106,6 +116,10 @@ def handle_stop(ev: dict[str, Any]) -> int:
     reason = str(_g(ev, "reason", default="") or "")
     if reason in {"channel_closed", "shutdown", "other"}:
         return 0
+    if _is_antigravity(ev) and (
+        _g(ev, "terminationReason", default="NO_TOOL_CALL") != "NO_TOOL_CALL" or ev.get("continuationActive")
+    ):
+        return 0  # never hold back a cancelled turn, and ask at most once per turn
     root = _cwd(ev)
     try:
         prof, findings = scan_module(root)
@@ -133,9 +147,8 @@ def handle_stop(ev: dict[str, Any]) -> int:
         lines.append(f"- [{f.severity}] {f.rule} @ {loc}: {f.message}")
     lines.append("")
     lines.append("Fix before finishing. CLI: github-contract scan .")
-    sys.stdout.write(
-        json.dumps({"decision": "block", "reason": "\n".join(lines)}, ensure_ascii=False)
-    )
+    decision = "continue" if _is_antigravity(ev) else "block"
+    _emit(ev, {"decision": decision, "reason": "\n".join(lines)})
     return 0
 
 
@@ -144,11 +157,14 @@ def main(argv: list[str] | None = None) -> int:
     ev = _read()
     name = (argv[0] if argv else str(_g(ev, "hook_event_name", "hookEventName", default=""))).lower()
     name = name.replace("-", "_")
+    code = 0
     if name in {"session_start", "sessionstart"}:
-        return handle_session_start(ev)
-    if name in {"stop", "subagent_stop", "subagentstop"}:
-        return handle_stop(ev)
-    return 0
+        code = handle_session_start(ev)
+    elif name in {"stop", "subagent_stop", "subagentstop"}:
+        code = handle_stop(ev)
+    if _is_antigravity(ev) and not _EMITTED:
+        _emit(ev, {})  # Antigravity parses stdout strictly: always answer with a JSON object
+    return code
 
 
 if __name__ == "__main__":

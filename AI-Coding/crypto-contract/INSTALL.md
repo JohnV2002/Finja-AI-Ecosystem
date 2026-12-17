@@ -1,7 +1,7 @@
-# Crypto Contract v0.6.0 — Install Guide
+# Crypto Contract v0.7.0 — Install Guide
 
 **Project:** J. Apps - AI-Coding Tooling
-**Version:** 0.6.0
+**Version:** 0.7.0
 
 From this module, in a normal PowerShell window (agent apps may redirect their
 AppData writes into a private sandbox, so Kimi would not see them):
@@ -10,13 +10,14 @@ AppData writes into a private sandbox, so Kimi would not see them):
 powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
 ```
 
-Default engines are Claude, Codex and Kimi; add Grok with
-`-Engines claude,codex,kimi,grok`. The script
+Default engines are Claude, Codex, Grok, Kimi and Antigravity; apps that are not
+installed are skipped. Pick some with `-Engines claude,codex`. The script
 
 1. copies the engine to `%LOCALAPPDATA%\J. Apps\AI-Coding\crypto-contract`,
 2. installs the CLI (`crypto-contract`, or `python -m crypto_contract`),
-3. installs the skill and the always-active block (`CLAUDE.md`, Codex `AGENTS.md`),
-4. copies the Crypto, Error and GitHub Contract skills into Kimi Desktop.
+3. installs the skill and the always-active block (`CLAUDE.md`, Codex/Grok `AGENTS.md`,
+   Antigravity plugin, Kimi skill folder). Error, GitHub and Analytics Contract install
+   their own Kimi and Antigravity copies.
 
 ## Activate
 
@@ -26,6 +27,7 @@ Default engines are Claude, Codex and Kimi; add Grok with
 | Codex | Start a new task; rules in `~/.codex/AGENTS.md`. Trust changed hooks once via `/hooks`. |
 | Kimi Desktop | Quit and restart the app. Kimi loads skills by description; it has no global rules file, so paste `skill-pack/crypto-contract/ALWAYS_ACTIVE.md` into Kimi's custom instructions if it should always apply. |
 | Grok | Reload hooks or start a new session. |
+| Antigravity | Restart the app. Each contract is a global plugin in `~/.gemini/config/plugins/<contract>/` (skill, always-on rule in `rules/AGENTS.md`). |
 
 Re-run the script after every update of the contract; it overwrites the old
 skill copies and updates the marked block in place.
