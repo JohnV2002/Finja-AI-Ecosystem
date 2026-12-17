@@ -6,10 +6,12 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  jcomm / receiver.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.5.0
+  Version: 0.6.0
   Description: Framework-neutral receiver: declared action, signature,
                permission and schema in one call (rules C1-C6).
 
+  New in v0.6.0:
+    - observer: Analytics Contract events per checked request (C13)
   New in v0.3.0:
     - path placeholders ({uuid}) and query parameters, checked against
       the action's params_schema; Accepted.params
@@ -31,6 +33,7 @@ import base64
 import json
 import os
 import re
+import time
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -38,6 +41,7 @@ from typing import Any
 from urllib.parse import parse_qsl
 
 from .errors import Refusal
+from .observe import PROJECT_ID, Observer, emit, request_event
 from .replay import ReplayCache
 from .schema import SchemaError, check_supported, validate
 from .signatures import MIN_KEY_BYTES, SERVICE_ID, KeyLookup, split_target, verify_request
@@ -100,10 +104,20 @@ class Receiver:
 
     Use one instance per process. ``check`` raises :class:`Refusal`; answer
     with ``refusal.status`` and ``refusal.to_dict()`` plus your own error code.
+
+    ``observer`` (optional) receives one Analytics Contract event per checked request:
+    pass the project's analytics sender while analytics is enabled, else leave it None
+    (no events, no timing, no extra work). ``project_id`` is the Analytics Contract id.
     """
 
     def __init__(self, actions: Iterable[Action], keys: KeyLookup, *,
-                 replay: ReplayCache | None = None) -> None:
+                 replay: ReplayCache | None = None, observer: Observer | None = None,
+                 project_id: str | None = None, service: str = "unknown") -> None:
+        if observer is not None and not PROJECT_ID.fullmatch(project_id or ""):
+            raise ValueError("an observer needs the Analytics Contract project_id (like 'mistress-raccoon')")
+        self._observer = observer
+        self._project_id = project_id or ""
+        self._service = service
         self._routes: dict[tuple[str, str], Action] = {}
         self._templates: list[tuple[str, re.Pattern[str], Action]] = []
         for action in actions:
@@ -120,8 +134,8 @@ class Receiver:
         self.replay = replay if replay is not None else ReplayCache()
 
     @classmethod
-    def from_contract(cls, root: str | Path, keys: KeyLookup, *,
-                      replay: ReplayCache | None = None) -> Receiver:
+    def from_contract(cls, root: str | Path, keys: KeyLookup, *, replay: ReplayCache | None = None,
+                      observer: Observer | None = None, project_id: str | None = None) -> Receiver:
         """Build the receiver from the project's communication_contract.json."""
         base = Path(root).resolve()
         contract = json.loads((base / CONTRACT_FILE).read_text(encoding="utf-8-sig"))
@@ -132,7 +146,9 @@ class Receiver:
                                   frozenset(entry["callers"]),
                                   _load_schema(base, entry, "params_schema")))
         window = int(contract.get("replay_window_seconds", 60))
-        return cls(actions, keys, replay=replay if replay is not None else ReplayCache(window))
+        service = str(contract.get("service") or "unknown")
+        return cls(actions, keys, replay=replay if replay is not None else ReplayCache(window),
+                   observer=observer, project_id=project_id or service, service=service)
 
     def _find(self, method: str, path: str) -> tuple[Action, dict[str, str]]:
         action = self._routes.get((method, path))
@@ -146,10 +162,36 @@ class Receiver:
 
     def check(self, method: str, target: str, headers: Mapping[str, str], body: bytes,
               *, now: float | None = None) -> Accepted:
+        if self._observer is None:
+            return self._check(method, target, headers, body, now)
+        started = time.perf_counter()
+        try:
+            accepted = self._check(method, target, headers, body, now)
+        except Refusal as refusal:
+            elapsed = (time.perf_counter() - started) * 1000
+            emit(self._observer, request_event(self._project_id, self._service, refusal.action, elapsed,
+                                               refusal=refusal, caller=refusal.caller))
+            raise
+        elapsed = (time.perf_counter() - started) * 1000
+        emit(self._observer, request_event(self._project_id, self._service, accepted.action, elapsed,
+                                           caller=accepted.caller))
+        return accepted
+
+    def _check(self, method: str, target: str, headers: Mapping[str, str], body: bytes,
+               now: float | None) -> Accepted:
         path, query = split_target(target)
         action, params = self._find(method.upper(), path)
-        caller = verify_request(method, target, headers, body, keys=self._keys, replay=self.replay,
-                                max_bytes=action.max_bytes, now=now)
+        caller: str | None = None
+        try:
+            caller = verify_request(method, target, headers, body, keys=self._keys, replay=self.replay,
+                                    max_bytes=action.max_bytes, now=now)
+            return self._accept(action, caller, body, params, query)
+        except Refusal as refusal:
+            refusal.action, refusal.caller = action.name, caller
+            raise
+
+    @staticmethod
+    def _accept(action: Action, caller: str, body: bytes, params: dict[str, str], query: str) -> Accepted:
         if caller not in action.callers:
             raise Refusal("forbidden")
         data: Any = None

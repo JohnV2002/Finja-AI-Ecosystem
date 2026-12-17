@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/JohnV2002/Finja-AI-Ecosystem/AI-Coding/communication-contract/schemas/communication_contract.schema.json",
-  "title": "communication_contract.json (schema 1.0, Communication Contract 0.4.0)",
+  "title": "communication_contract.json (schema 1.0, Communication Contract 0.6.0)",
   "description": "Language-neutral shape of a project's communication contract. The engine's validate adds the cross-field checks (unique routes, schema strictness, reasons).",
   "oneOf": [
     {
@@ -35,6 +35,20 @@
           "additionalProperties": false
         },
         "replay_window_seconds": {"type": "integer", "minimum": 5, "maximum": 300},
+        "listen": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "required": ["port", "scope"],
+            "properties": {
+              "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+              "scope": {"enum": ["loopback", "container_network", "lan", "public"]},
+              "reason": {"type": "string", "maxLength": 500}
+            },
+            "additionalProperties": false
+          }
+        },
         "serves": {
           "type": "array",
           "maxItems": 500,
@@ -52,6 +66,7 @@
                           "items": {"$ref": "#/$defs/service"}},
               "transport": {"enum": ["tls", "loopback", "container_network", "ssh_tunnel"]},
               "transport_reason": {"type": "string", "maxLength": 500},
+              "port": {"type": "integer", "minimum": 1, "maximum": 65535},
               "state_changing": {"type": "boolean"}
             },
             "additionalProperties": false
@@ -62,10 +77,11 @@
           "maxItems": 500,
           "items": {
             "type": "object",
-            "required": ["service", "action", "on_down"],
+            "required": ["service", "action", "on_down", "endpoint_env"],
             "properties": {
               "service": {"$ref": "#/$defs/service"},
               "action": {"$ref": "#/$defs/action"},
+              "endpoint_env": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$"},
               "on_down": {"enum": ["fail_closed", "fail_open"]},
               "reason": {"type": "string", "maxLength": 500}
             },

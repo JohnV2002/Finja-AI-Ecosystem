@@ -6,9 +6,13 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  runtime/python/tests / test_jcomm.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.5.0
+  Version: 0.6.0
   Description: Tests for jcomm: RFC 9421 vector, tampering, replay,
-               permissions, schemas and key loading.
+               permissions, schemas, key loading, endpoint control and
+               analytics events.
+
+  New in v0.6.0:
+    - endpoint control (check_bind, call_endpoint) and observer events
 
   New in v0.2.0:
     - Fixed jcomm-v1 test vector shared with the Java reference
@@ -35,9 +39,17 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from jcomm import (  # noqa: E402
-    Action, Receiver, Refusal, ReplayCache, SchemaError, check_supported, env_keys, sign_request, validate,
-    verify_request,
+    Action, EndpointNotDeclared, Receiver, Refusal, ReplayCache, SchemaError, call_endpoint, call_event,
+    check_bind, check_supported, env_keys, sign_request, validate, verify_request,
 )
+
+# The Analytics Contract's own validator checks the events when the sibling module is present.
+ANALYTICS = Path(__file__).resolve().parents[4] / "analytics-contract"
+sys.path.insert(0, str(ANALYTICS))
+try:
+    from analytics_contract.events import validate_event  # noqa: E402
+except ImportError:  # running jcomm on its own, outside the Finja-AI-Ecosystem checkout
+    validate_event = None
 
 KEY = bytes(range(32))
 NOW = 1_765_000_000
@@ -301,6 +313,107 @@ class Keys(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             env_keys(environ={"JCOMM_KEY_SHORT": "c2hvcnQ"})
         self.assertNotIn("c2hvcnQ", str(caught.exception))
+
+
+class Endpoints(unittest.TestCase):
+    def contract(self, tmp: str, *listen: dict) -> str:
+        (Path(tmp) / "communication_contract.json").write_text(json.dumps({"listen": list(listen)}),
+                                                              encoding="utf-8")
+        return tmp
+
+    def test_declared_ports_and_scopes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.contract(tmp, {"port": 8787, "scope": "loopback"},
+                                 {"port": 9000, "scope": "container_network", "reason": "compose net"},
+                                 {"port": 443, "scope": "public", "reason": "website"})
+            self.assertEqual("loopback", check_bind(root, "127.0.0.1", 8787, in_container=False))
+            self.assertEqual("loopback", check_bind(root, "0.0.0.0", 8787, in_container=True))
+            self.assertEqual("container_network", check_bind(root, "0.0.0.0", 9000, in_container=False))
+            self.assertEqual("public", check_bind(root, "8.8.8.8", 443, in_container=False))
+            for host, port in (("0.0.0.0", 8787), ("100.64.0.5", 8787), ("8.8.8.8", 9000),
+                               ("127.0.0.1", 8080)):
+                with self.assertRaises(EndpointNotDeclared) as caught:
+                    check_bind(root, host, port, in_container=False)
+                self.assertTrue(str(caught.exception).startswith("COMM-110"))
+
+    def test_call_endpoint(self) -> None:
+        env = {"OK": "https://bot.example/mc/", "LOCAL": "http://127.0.0.1:8787", "SVC": "http://msr-bot:8787",
+               "PLAIN": "http://bot.example", "CREDS": "https://user:pw@bot.example", "QUERY": "https://a.example/?k=v",
+               "FTP": "ftp://a.example", "BADPORT": "https://a.example:99999"}
+        self.assertEqual("https://bot.example/mc", call_endpoint("OK", env))
+        self.assertEqual("http://127.0.0.1:8787", call_endpoint("LOCAL", env))
+        self.assertEqual("http://msr-bot:8787", call_endpoint("SVC", env))
+        for name in ("PLAIN", "CREDS", "QUERY", "FTP", "BADPORT", "MISSING", "lower"):
+            with self.assertRaises(EndpointNotDeclared) as caught:
+                call_endpoint(name, env)
+            self.assertNotIn("pw", str(caught.exception))
+            self.assertNotIn("bot.example", str(caught.exception))
+
+
+class Observer(unittest.TestCase):
+    def receiver(self, events: list) -> Receiver:
+        join = Action("mc.join.check.v1", "POST", "/mc/v1/join", SCHEMA, 256, frozenset({"msr-velocity"}),
+                      PROBE)
+        return Receiver([join], {"msr-velocity": KEY, "msr-lobby": bytes(range(1, 33))},
+                        observer=events.append, project_id="mistress-raccoon", service="msr-bot")
+
+    def assert_valid(self, event: dict) -> None:
+        if validate_event is not None:
+            self.assertEqual([], validate_event(event))
+        text = json.dumps(event)
+        for secret in ("Raccoon", "/mc/v1", "probe", "jcomm=", "Signature"):
+            self.assertNotIn(secret, text)
+
+    def test_accepted_request_is_a_timing(self) -> None:
+        events: list = []
+        self.receiver(events).check("POST", "/mc/v1/join?probe=1", signed(), BODY, now=NOW)
+        (event,) = events
+        self.assert_valid(event)
+        self.assertEqual(("comm.request", "timing", "success", "mistress-raccoon"),
+                         (event["event_name"], event["kind"], event["outcome"], event["project_id"]))
+        self.assertEqual({"x_service": "msr-bot", "x_caller": "msr-velocity"}, event["extensions"])
+        self.assertEqual("mc.join.check.v1", event["tags"]["operation"])
+
+    def test_refusals_are_error_events_with_comm_codes(self) -> None:
+        events: list = []
+        receiver = self.receiver(events)
+        forged = signed(key_id="msr-velocity", key=bytes(range(2, 34)))
+        cases = ((forged, "bad-signature", None), (signed(key_id="msr-lobby", key=bytes(range(1, 33))),
+                                                    "forbidden", "msr-lobby"))
+        for headers, reason, caller in cases:
+            with self.assertRaises(Refusal):
+                receiver.check("POST", "/mc/v1/join?probe=1", headers, BODY, now=NOW)
+            event = events[-1]
+            self.assert_valid(event)
+            self.assertEqual(("error", reason), (event["kind"], event["extensions"]["x_reason"]))
+            self.assertEqual(caller, event["extensions"].get("x_caller"))  # unverified keyid never reported
+            self.assertEqual("communication_contract.json", event["error"]["affected_file"])
+        with self.assertRaises(Refusal):
+            receiver.check("POST", "/mc/v1/../../etc", signed(target="/mc/v1/../../etc"), BODY, now=NOW)
+        self.assertEqual(("COMM-620", "unknown"), (events[-1]["error"]["code"], events[-1]["tags"]["operation"]))
+        self.assertEqual(3, len({e["event_id"] for e in events}))
+
+    def test_broken_observer_never_changes_the_verdict(self) -> None:
+        def broken(_event: dict) -> None:
+            raise RuntimeError("collector down")
+        join = Action("mc.join.check.v1", "POST", "/mc/v1/join", SCHEMA, 256, frozenset({"msr-velocity"}), PROBE)
+        receiver = Receiver([join], {"msr-velocity": KEY}, observer=broken, project_id="msr")
+        self.assertEqual("msr-velocity", receiver.check("POST", "/mc/v1/join?probe=1", signed(), BODY, now=NOW).caller)
+        with self.assertRaises(ValueError):
+            Receiver([join], {}, observer=broken)
+
+    def test_call_events(self) -> None:
+        ok = call_event("msr-plugins", "msr-bot", "mc.access.get.v1", 12.3456, status=200)
+        refused = call_event("msr-plugins", "msr-bot", "mc.access.get.v1", 4, status=409, code="COMM-430")
+        timeout = call_event("msr-plugins", "msr-bot", "mc.access.get.v1", 750, failure="timeout")
+        for event in (ok, refused, timeout):
+            self.assert_valid(event)
+        self.assertEqual(("timing", "success", 12.346), (ok["kind"], ok["outcome"], ok["duration_ms"]))
+        self.assertEqual(("error", "COMM-430"), (refused["kind"], refused["error"]["code"]))
+        self.assertEqual(("timing", "failure", "timeout"),
+                         (timeout["kind"], timeout["outcome"], timeout["extensions"]["x_failure"]))
+        with self.assertRaises(ValueError):
+            call_event("msr-plugins", "msr-bot", "a.v1", 1, failure="boom")
 
 
 if __name__ == "__main__":
