@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  github-contract / install_skills
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.4.0
+  Version: 1.4.1
   Description: Install skill + ALWAYS ACTIVE rules + hooks for Grok/Codex/Claude.
 
   New in v1.1.0:
@@ -320,7 +320,7 @@ def install_skills(
         "engine_root": engine_root,
         "skills": {},
         "globals": {},
-        "version": "1.4.0",
+        "version": "1.4.1",
         "skipped": sorted(name for name in wanted if _engine_missing(name)),
     }
     wanted -= set(results["skipped"])

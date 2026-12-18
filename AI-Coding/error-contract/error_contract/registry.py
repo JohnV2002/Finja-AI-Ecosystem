@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  error_contract/registry.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.5.0
+  Version: 1.6.0
   Description:
     Dynamic project registry (paths, prefix, parent/module modes).
 
@@ -332,7 +332,7 @@ def _project_exemption(root: Path) -> dict[str, Any] | None:
         return None
 
     section = re.search(
-        r"(?ms)^\s*\[tool\.error-contract\]\s*$\n(.*?)(?=^\s*\[|\Z)",
+        r"(?ms)^\s*\[tool\.error-contract\]\s*$\n(.*?)(?=(?:^\s*\[)|\Z)",
         text,
     )
     if not section or not re.search(

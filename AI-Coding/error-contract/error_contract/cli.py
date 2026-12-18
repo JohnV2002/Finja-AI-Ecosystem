@@ -6,9 +6,12 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  error_contract/cli.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.5.0
+  Version: 1.6.0
   Description:
     Command-line interface: resolve, scan, ledger, reserve, install-skills, gate.
+
+  New in v1.6.0:
+    • Reports and --json are always UTF-8
 
   New in v1.4.0:
     • slap prints the scan_exclude summary
@@ -569,9 +572,8 @@ def cmd_preflight(args: argparse.Namespace) -> int:
         _print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
     else:
         _print(format_preflight(result))
-    if not result.get("is_code_project"):
-        return 0
-    return 0 if result.get("status") in {"known", "needs_onboard", "exempt", "skip"} else 0
+    # Preflight informs; it never fails a session start, whatever the status.
+    return 0
 
 
 def cmd_gate(args: argparse.Namespace) -> int:
@@ -870,6 +872,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Piped output on Windows defaults to cp1252; reports and --json are always UTF-8.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = build_parser()
     args = parser.parse_args(argv)
     return int(args.func(args))

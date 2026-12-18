@@ -6,9 +6,12 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  github-contract / test_rules
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.4.0
+  Version: 1.4.1
   Description: Regression tests for every rule: leaks, exceptions,
                manifests, file types, robustness, gate and Stop hook.
+
+  New in v1.4.1:
+    • Regression test for escape sequences mistaken as paths
 
   New in v1.4.0:
     - First suite for the 1.4.0 rules (Phase 6 inspection findings)
@@ -94,6 +97,13 @@ class PathRules(unittest.TestCase):
         for line in ("https://api.github.com/users/octocat", "path/to/project", ".claude/settings" + ".local.json",
                      '"host.docker' + '.internal"', "8.8.8.8", "100.128.0.1", "%USERPROFILE%\\tools"):
             self.assertIsNone(path_hit(line), line)
+
+    def test_escape_sequences_are_not_paths(self) -> None:
+        for line in ('py("try:\\n    a()\\nexcept Exception as e:\\n    print(e)\\n")',
+                     '"command": "\\"old\\\\error-contract-hook.cmd\\" stop"'):
+            self.assertIsNone(path_hit(line), line)
+        for line in ('"D:' + '\\\\Games\\\\x"', 'r"D:' + '\\Games"', '"\\\\\\\\' + 'NAS\\\\share"'):
+            self.assertEqual("private_path", path_hit(line), line)
 
 
 class Repo(unittest.TestCase):

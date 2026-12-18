@@ -2,7 +2,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: .github/workflows / github-contract.yml
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 1.4.0
+# Version: 1.4.1
 # Description: Runs the GitHub Contract's tests and scans the contract
 #              module with its own rules on every change.
 # New in v1.4.0: First workflow (Phase 6 Contract Inspection).
