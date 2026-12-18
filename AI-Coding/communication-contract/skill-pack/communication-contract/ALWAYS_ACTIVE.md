@@ -21,4 +21,6 @@ communication-contract gate .      # before saying done
 - Listen only on ports declared in `listen` (scope, reason); call only the URL in
   the declared `endpoint_env`. Verdicts and latency go to the Analytics
   Contract sender when analytics is on.
+- Vendored jcomm copies stay byte-identical to the runtime (only the header is
+  your own); a Stop hook runs the gate on edited files, treat its block as mandatory.
 - Which services talk to each other is the human's decision; ask, never invent.

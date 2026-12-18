@@ -6,10 +6,12 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  communication_contract / scanner.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.6.0
+  Version: 0.7.0
   Description: Line scanner for CM-* rules with inline allows, reasoned
                exceptions, scan_exclude and changed-file gating.
 
+  New in v0.7.0:
+    - Go and PHP files are scanned; CM-DRIFT-001 runs on every scan
   New in v0.6.0:
     - compose files: published ports against listen (CM-PORT-001/002)
   New in v0.3.0:
@@ -35,6 +37,7 @@ from pathlib import Path
 from typing import Any
 
 from .compose import check_compose, is_compose
+from .drift import drift_findings
 from .models import SEVERITY_ORDER, Finding, Rule
 from .rules import RULES, SCANNED
 
@@ -212,6 +215,7 @@ def scan_project(root: str | Path, *, contract: dict[str, Any] | None = None,
         findings.extend(scan_file(path, base))
     for path in composes:
         findings.extend(scan_compose_file(path, base, listen or {}))
+    findings.extend(drift_findings(base))  # always: a stale vendored jcomm is never "unchanged"
     findings = apply_exceptions(findings, contract.get("exceptions", []))
     findings.sort(key=lambda f: (-SEVERITY_ORDER[f.severity], f.path, f.line, f.rule))
     return findings

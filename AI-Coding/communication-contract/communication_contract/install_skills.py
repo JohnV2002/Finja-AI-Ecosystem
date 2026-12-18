@@ -6,8 +6,11 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  communication_contract / install_skills.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.6.0
+  Version: 0.7.0
   Description: Install Communication Contract skills and always-active agent rules.
+
+  New in v0.7.0:
+    - Installs the communication gate hooks (edited files, Stop) for Claude Code, Codex and Grok
 
   New in v0.2.0:
     - Skill pack and always-active block for Codex, Grok, Claude, Kimi
@@ -22,6 +25,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 from pathlib import Path
@@ -70,6 +74,60 @@ def _install_antigravity(home: Path, rules: str) -> Path:
     manifest = '{\n  "name": "communication-contract",\n  "author": "J. Apps"\n}\n'
     (plugin / "plugin.json").write_text(manifest, encoding="utf-8")
     return plugin
+
+
+HOOK_MARK = "communication_contract.hooks_runner"
+HOOK_EVENTS = {
+    # engine: ((event, matcher, argument, timeout), ...)
+    "claude": (("PostToolUse", "Edit|Write|MultiEdit|NotebookEdit", "post_tool_use", 15), ("Stop", "", "stop", 120)),
+    "codex": (("PostToolUse", "apply_patch|Edit|Write", "post_tool_use", 15), ("Stop", "", "stop", 120)),
+    "grok": (("PostToolUse", "Write|Edit|MultiEdit|search_replace|write|str_replace", "post_tool_use", 15),
+             ("Stop", "", "stop", 120)),
+}
+
+
+def _hook_command(argument: str) -> str:
+    return f"python -m {HOOK_MARK} {argument}"
+
+
+def merge_hooks(path: Path, engine: str) -> str:
+    """Add the communication hooks to a hooks JSON file; only earlier Communication Contract handlers are replaced.
+
+    Every other key and every other tool's hook stays. A file that is not a JSON
+    object is left untouched and reported.
+    """
+    data: Any = {}
+    if path.is_file():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8-sig") or "{}")
+        except json.JSONDecodeError:
+            return "skipped: not valid JSON"
+    if not isinstance(data, dict) or not isinstance(data.setdefault("hooks", {}), dict):
+        return "skipped: not a hooks object"
+    hooks = data["hooks"]
+    for event, matcher, argument, timeout in HOOK_EVENTS[engine]:
+        kept = []
+        for group in hooks.get(event) or []:
+            handlers = [h for h in group.get("hooks") or []
+                        if HOOK_MARK not in str(h.get("command", "")) + str(h.get("commandWindows", ""))]
+            if handlers:
+                kept.append({**group, "hooks": handlers})
+        ours: dict[str, Any] = {"hooks": [{"type": "command", "command": _hook_command(argument),
+                                           "timeout": timeout}]}
+        if matcher:
+            ours = {"matcher": matcher, **ours}
+        hooks[event] = kept + [ours]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return "merged"
+
+
+def _hook_files(home: Path) -> dict[str, Path]:
+    return {
+        "claude": home / ".claude" / "settings.json",
+        "codex": home / ".codex" / "hooks.json",
+        "grok": home / ".grok" / "hooks" / "communication-contract.json",
+    }
 
 
 def _missing(engine: str, home: Path, appdata: Path | None) -> bool:
@@ -122,6 +180,8 @@ def install_skills(home: Path | None = None, engines: tuple[str, ...] = ("codex"
             globals_result[engine] = "plugin (skill + always-on rule)"
         else:
             globals_result[engine] = "skill only (add ALWAYS_ACTIVE.md via the app's custom instructions)"
+    hook_files = _hook_files(home)
+    hooks_result = {engine: merge_hooks(hook_files[engine], engine) for engine in engines if engine in hook_files}
     state = home / ".communication_contract"
     state.mkdir(parents=True, exist_ok=True)
     (state / "ENGINE_ROOT.txt").write_text(str(PLUGIN_ROOT) + os.linesep, encoding="utf-8")
@@ -130,5 +190,6 @@ def install_skills(home: Path | None = None, engines: tuple[str, ...] = ("codex"
         "engine_root": str(PLUGIN_ROOT),
         "skills": {key: str(value) for key, value in destinations.items()},
         "globals": globals_result,
+        "hooks": hooks_result,
         "skipped": skipped,
     }

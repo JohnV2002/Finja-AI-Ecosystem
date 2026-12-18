@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  jcomm / errors.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.6.0
+  Version: 0.7.0
   Description: Refusals a receiver answers with (rule C8) and the
                endpoint error raised at startup (rule C12).
 

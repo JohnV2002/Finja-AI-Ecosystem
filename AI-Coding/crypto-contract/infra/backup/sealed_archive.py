@@ -3,7 +3,7 @@
 Project: J. Apps - AI-Coding Tooling
 Module: AI-Coding/crypto-contract / infra/backup/sealed_archive.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 0.7.0
+Version: 0.8.0
 Description: Seals a tar stream into hybrid post-quantum encrypted parts (jcrypto,
   X25519 + ML-KEM-768, AES-256-GCM) and opens or verifies it again.
 New in v0.2.0: generic copy of the Finja V2 archive tool; SEALED_ARCHIVE_LABEL selects the context label

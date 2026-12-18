@@ -1,7 +1,7 @@
-# Communication Contract v0.6.0 — Install Guide
+# Communication Contract v0.7.0 — Install Guide
 
 **Project:** J. Apps - AI-Coding Tooling
-**Version:** 0.6.0
+**Version:** 0.7.0
 
 From this module, in a normal PowerShell window (agent apps may redirect their
 AppData writes into a private sandbox):
@@ -15,7 +15,9 @@ installed are skipped. Pick some with `-Engines claude,codex`. The script
 
 1. copies the engine to `%LOCALAPPDATA%\J. Apps\AI-Coding\communication-contract`,
 2. installs the CLI (`communication-contract`, or `python -m communication_contract`),
-3. installs the skill and the always-active block (`CLAUDE.md`, Codex `AGENTS.md`).
+3. installs the skill and the always-active block (`CLAUDE.md`, Codex `AGENTS.md`),
+4. merges the communication gate hooks into `~/.claude/settings.json`, `~/.codex/hooks.json`
+   and `~/.grok/hooks/communication-contract.json` (other hooks in those files stay).
 
 ## Activate
 

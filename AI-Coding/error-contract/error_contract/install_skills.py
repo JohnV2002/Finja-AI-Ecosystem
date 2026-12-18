@@ -6,9 +6,12 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  error_contract/install_skills.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.6.0
+  Version: 1.6.1
   Description:
     Install skills, ALWAYS ACTIVE rules, and lifecycle hooks for agents.
+
+  New in v1.6.1:
+    • Codex hooks.json is always merged, other contracts' handlers stay
 
   New in v1.6.0:
     • Claude Code hooks merged into ~/.claude/settings.json
@@ -317,11 +320,8 @@ def install_codex_hooks(engine_root: str) -> dict[str, str]:
             existing = json.loads(dst.read_text(encoding="utf-8-sig"))
         except json.JSONDecodeError:
             existing = {}
-    if existing.get("description", "").startswith("Error Contract ambient"):
-        # full replace our file
-        final = data
-        status = "replaced"
-    elif existing.get("hooks"):
+    # Always merge: other contracts (Crypto Contract) add their own handlers to this file.
+    if existing.get("hooks"):
         # merge our events into existing
         final = existing
         final.setdefault("hooks", {})

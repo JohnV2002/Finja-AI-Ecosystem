@@ -1,10 +1,11 @@
-# Crypto Contract 0.7.0 — Security Era Plan and Engine
+# Crypto Contract 0.8.0 — Security Era Plan and Engine
 
 **Project:** Finja AI Ecosystem  
 **Module:** AI-Coding / Crypto Contract  
 **Author:** J. Apps (JohnV2002 / Sodakiller1)  
-**Version:** 0.7.0  
+**Version:** 0.8.0  
 **Description:** Architecture, decisions and the phase 1 engine of the J. Apps Security Era (roadmap Phase 4).  
+**New in 0.8.0:** Phase 6 inspection fixes. Scanner rules for Java, Kotlin, C#, PHP and Go (trust-all TLS, `CURLOPT_SSL_VERIFYPEER`, non-constant-time compares, non-crypto random tokens, Go password hashes); key files without extension (`id_rsa`, `id_ed25519`, `.ppk`); secrets in YAML, `.properties`, INI and connection strings (`CC-KEY-005`, `CC-KEY-006`). Fewer false alarms: interpolated nonces, f-string generated values, `*_tokens` counts, `test-` fixture values, random picks from a list. In test files only private keys and provider tokens block, everything else drops to low. `plan`, `preflight` and fixes name the right library per language (jcrypto is Python only). Agent hooks: edited files are remembered, the Stop gate blocks a turn on critical/high findings in them (Claude Code, Codex, Grok).  
 **New in 0.7.0:** `install-skills` also serves Antigravity (global plugin with skill and always-on rule); Grok, Kimi and Antigravity are default engines, apps that are not installed are skipped.  
 **New in 0.6.0:** data lifecycle per store (`retention_days`/`until`, `erasure`, `backup_days`) in `crypto_contract.json`, checked by `validate`, listed by `plan`/`preflight`, asked for by the skill.  
 **New in 0.5.0:** `infra/trust-vm/firewall-hosts.sh` (SSH and OpenBao only from named hosts, auto-rollback) and Sir Fisholot transport — `infra/fisholot/` (trust VM mixer as forced SSH command writing to `/dev/random` without credit, watch VM feeder pulling the phone's spool over ADB/WLAN). Fully optional.  
@@ -220,6 +221,7 @@ Same style as the Error, GitHub and Analytics contracts:
 | `scan` | full source scan with 20 rules | critical/high findings |
 | `secrets` | strength, cross-project reuse and git/Docker hygiene of `.env` and compose secrets; **never prints values** | weak, placeholder, reused, hygiene |
 | `gate` | scan of changed files (git); `--all` for everything | critical/high findings |
+| hooks (0.8.0) | `install-skills` merges a PostToolUse and a Stop hook (`python -m crypto_contract.hooks_runner`); Stop scans the files edited in the turn | critical/high findings in edited files; three blocks in a row without a new edit let the agent stop |
 | `plan` | migration steps from contract + findings | — |
 | `preflight` | session summary, writes `.crypto_contract/ACTIVE.md` | — |
 | `install-skills` | skill + always-active rules for Codex, Grok, Claude | — |

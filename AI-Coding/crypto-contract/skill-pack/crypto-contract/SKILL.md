@@ -14,7 +14,7 @@ metadata:
 Project: J. Apps - AI-Coding Tooling
 Module: crypto-contract / skill-pack / SKILL.md
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 0.7.0
+Version: 0.8.0
 Description: Agent procedure for the Crypto Contract.
 New in v0.1.0: First skill.
 Copyright (c) 2026 J. Apps - Licensed under the MIT License.
@@ -51,6 +51,11 @@ new and changed code complies immediately; old code is migrated deliberately.
   - tokens and generated secrets: `jcrypto.tokens`
   - data for another host or a backup: `jcrypto.seal / open_sealed`
   - signatures: `jcrypto.SigningKey / VerifyKey`
+- Other languages: jcrypto has no runtime there yet. Use the library `crypto-contract plan .`
+  names for the language (Java/Kotlin: Tink, SecureRandom, `MessageDigest.isEqual`; C#: `AesGcm`,
+  `RandomNumberGenerator`, `FixedTimeEquals`; PHP: libsodium, `password_hash(PASSWORD_ARGON2ID)`,
+  `random_bytes`, `hash_equals`; JS/TS: `node:crypto` aes-256-gcm, `randomBytes`, `timingSafeEqual`;
+  Go: `cipher.NewGCM`, `x/crypto/argon2`, `crypto/rand`, `subtle.ConstantTimeCompare`).
 - Never implement or combine primitives yourself, never MD5/SHA-1 for security,
   never `random`/`Math.random` for secrets, never static IVs, never ECB, never
   disable TLS verification, never JWT `none`.

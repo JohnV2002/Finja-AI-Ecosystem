@@ -6,9 +6,13 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  jcomm / receiver.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.6.0
+  Version: 0.7.0
   Description: Framework-neutral receiver: declared action, signature,
                permission and schema in one call (rules C1-C6).
+
+  New in v0.7.0:
+    - Too deeply nested JSON, NaN/Infinity, dot segments and targets without a leading
+      slash are refusals instead of crashes or accepted requests
 
   New in v0.6.0:
     - observer: Analytics Contract events per checked request (C13)
@@ -43,7 +47,7 @@ from urllib.parse import parse_qsl
 from .errors import Refusal
 from .observe import PROJECT_ID, Observer, emit, request_event
 from .replay import ReplayCache
-from .schema import SchemaError, check_supported, validate
+from .schema import MAX_DEPTH, SchemaError, check_supported, nesting_depth, validate
 from .signatures import MIN_KEY_BYTES, SERVICE_ID, KeyLookup, split_target, verify_request
 
 CONTRACT_FILE = "communication_contract.json"
@@ -151,6 +155,8 @@ class Receiver:
                    observer=observer, project_id=project_id or service, service=service)
 
     def _find(self, method: str, path: str) -> tuple[Action, dict[str, str]]:
+        if any(segment in {".", ".."} for segment in path.split("/")):
+            raise Refusal("unknown-action", "dot segments are never a route")
         action = self._routes.get((method, path))
         if action is not None:
             return action, {}
@@ -179,7 +185,10 @@ class Receiver:
 
     def _check(self, method: str, target: str, headers: Mapping[str, str], body: bytes,
                now: float | None) -> Accepted:
-        path, query = split_target(target)
+        try:
+            path, query = split_target(target)
+        except ValueError:
+            raise Refusal("unknown-action", "request target is not an absolute path") from None
         action, params = self._find(method.upper(), path)
         caller: str | None = None
         try:
@@ -196,10 +205,7 @@ class Receiver:
             raise Refusal("forbidden")
         data: Any = None
         if action.schema is not None:
-            try:
-                data = json.loads(body.decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError):
-                raise Refusal("schema", "body is not JSON") from None
+            data = _parse_json(body)
             try:
                 validate(data, action.schema)
             except SchemaError as exc:
@@ -207,6 +213,20 @@ class Receiver:
         elif body:
             raise Refusal("schema", "action takes no body")
         return Accepted(caller, action.name, data, _params(action, params, query))
+
+
+def _reject_constant(name: str) -> None:
+    raise ValueError(f"{name} is not JSON")
+
+
+def _parse_json(body: bytes) -> Any:
+    """Strict JSON: no NaN/Infinity, nesting checked before the parser can recurse."""
+    if nesting_depth(body) > MAX_DEPTH + 1:
+        raise Refusal("schema", "body is nested too deeply")
+    try:
+        return json.loads(body.decode("utf-8"), parse_constant=_reject_constant)
+    except (UnicodeDecodeError, ValueError):  # JSONDecodeError is a ValueError
+        raise Refusal("schema", "body is not JSON") from None
 
 
 def env_keys(prefix: str = "JCOMM_KEY_", environ: Mapping[str, str] | None = None) -> dict[str, bytes]:

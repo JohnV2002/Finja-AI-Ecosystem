@@ -3,7 +3,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/trust-vm/setup-pki.sh
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.7.0
+# Version: 0.8.0
 # Description: Internal PKI in OpenBao (root + intermediate, ECDSA P-384) and auto-renewed server cert.
 # New in v0.1.0: CA keys generated inside OpenBao (never exported); 90-day server cert renewed weekly.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.
