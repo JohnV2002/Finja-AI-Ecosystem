@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  github-contract / config
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.4.0
+  Version: 1.4.1
   Description: github_contract.json: reasoned scan exclusions and rule
                exceptions, plus inline allows with a reason.
 

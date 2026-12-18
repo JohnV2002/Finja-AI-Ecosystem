@@ -143,3 +143,18 @@ repo-root `error_contract.json`:
 - Prefer this over hiding findings in the local `baseline.json`, which is invisible to others.
 - Never exclude own runtime code. Fix it.
 
+## Inline exceptions and error events
+
+A single intentional catch gets a reasoned inline exception on its line or the
+line above, in any comment syntax: `error-contract: allow <rule> <reason>`
+(for example `// error-contract: allow empty_catch localStorage is optional in private mode`).
+Without a reason it does not count.
+
+Errors that leave a process (Analytics, webhooks) are **error events**: only
+`code`, `fingerprint`, `affected_file` (project-relative) and `line`.
+`for_dashboard()` stays local: it holds message, context and trace.
+
+Rules: `bare_except`, `swallowed_exception`, `empty_catch`, `swallowed_promise`,
+`except_print`, `traceback_print`, `broad_except_unstructured`, `generic_raise`,
+`raw_print`, `console_log`, `language_unchecked` (Python, JS/TS, Java, Kotlin, C#).
+

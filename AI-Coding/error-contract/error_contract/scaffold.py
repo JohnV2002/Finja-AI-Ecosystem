@@ -6,9 +6,12 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  error_contract/scaffold.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.5.0
+  Version: 1.6.0
   Description:
     Scaffold a minimal module-local exception implementation and manifest.
+
+  New in v1.6.0:
+    • for_dashboard() marked local-only; Analytics derives the error event
 
   New in v1.3.1:
     - Uses one public repo-root legend instead of copying all codes
@@ -127,6 +130,8 @@ class AppError(Exception):
         return f"{{CODE_PREFIX}}-{{self.code_num}}"
 
     def for_dashboard(self) -> dict[str, Any]:
+        """Local dashboard/inbox only: holds message, context and trace. Never send it as is;
+        the Analytics sender turns it into an error event (code, fingerprint, file, line)."""
         target = self.cause if self.cause is not None else self
         trace = ""
         if getattr(target, "__traceback__", None) is not None:

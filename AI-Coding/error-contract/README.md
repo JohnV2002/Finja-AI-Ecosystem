@@ -1,8 +1,8 @@
-# Error Contract v1.5.0
+# Error Contract v1.6.0
 
 *If it can fail, it gets a real name.*
 
-[![Version](https://img.shields.io/badge/version-1.5.0-blue.svg)](../../README.md)
+[![Version](https://img.shields.io/badge/version-1.6.0-blue.svg)](../../README.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-yellow.svg)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](../../LICENSE)
 
@@ -23,10 +23,16 @@ without polluting Finja's number space.
   a dynamic registry instead of a hard-coded folder list.
 - **Keeps codes unique:** A public repo-root `error_contract.json` prevents one
   `FINJA-820` from meaning three different things in core, chat and OBS.
-- **Catches lazy error paths:** Finds swallowed exceptions, raw error printing,
-  broad catches and overused generic fallback codes.
+- **Catches lazy error paths:** Finds swallowed exceptions, empty catches,
+  dropped promises, raw error printing, broad catches and generic throws in
+  Python, JavaScript/TypeScript, Java, Kotlin and C#.
+- **Says what it did not check:** Source files in languages without rules are
+  reported as `language_unchecked`, never as a clean result.
 - **Guards agent edits:** Session, post-edit and stop hooks make the contract
-  ambient for Codex and Grok.
+  ambient for Claude Code, Codex, Grok and Antigravity.
+- **Defines the error event:** The only error data that may leave a process is
+  `code`, `fingerprint`, `affected_file` and `line`; the Analytics Contract
+  reuses it.
 - **Respects existing systems:** It detects a project's own exception classes
   and extends them instead of inventing a second framework.
 - **Stays private:** Machine state remains local; canonical shared namespaces
@@ -155,6 +161,52 @@ Own runtime code does not belong on this list. Fix it instead.
 
 ---
 
+## 🔎 Rules
+
+| Rule | Severity | Languages | Finds |
+|------|----------|-----------|-------|
+| `bare_except` | critical | Python | `except:` without re-raise |
+| `swallowed_exception` | critical | Python | `except Exception: pass`, `...`, `continue`, `suppress(Exception)` |
+| `empty_catch` | critical | JS/TS, Java, Kotlin, C# | `catch { }`, also with only a comment inside |
+| `swallowed_promise` | high | JS/TS | `.catch(() => {})`, `.catch(() => null)` |
+| `except_print` | high | Python | broad except that only prints |
+| `traceback_print` | high | Python, Java, Kotlin | `traceback.print_exc()`, `e.printStackTrace()` |
+| `raw_print` / `console_log` | high / medium | all | printing an error; other raw console output |
+| `broad_except_unstructured` | medium | all | broad catch that neither re-raises nor passes the error on |
+| `generic_raise` | medium | all | `raise RuntimeError`, `throw new Error`, `throw new RuntimeException` |
+| `registry_*` | high / critical | all | numbered classes that disagree with the legend |
+| `language_unchecked` | low | Go, Rust, GDScript, Lua, … | files the engine has no rules for |
+
+One intentional catch gets an inline exception with a reason, on its line or
+the line above, in any comment syntax:
+
+```js
+// error-contract: allow empty_catch localStorage is optional in private mode
+try { localStorage.setItem(key, value); } catch { }
+```
+
+Without a reason the comment does not count. Numbered error classes in Java,
+Kotlin, C# and JS/TS (`CODE_NUM = 100`) are checked against the legend just
+like Python classes.
+
+### Error event
+
+Errors that leave a process (Analytics, webhooks, dashboards elsewhere) carry
+exactly four fields:
+
+| Field | Content |
+|-------|---------|
+| `code` | `PREFIX-123` |
+| `fingerprint` | First 40 hex characters of the SHA-256 of code, module, file, function and kind, joined by a vertical bar; `env-auth-` / `env-config-` prefix for credential and settings problems |
+| `affected_file` | project-relative path |
+| `line` | line number |
+
+`error_contract/event.py` is the reference implementation; a test keeps it
+identical to the Analytics Contract sender. `for_dashboard()` stays local: it
+holds message, context and trace.
+
+---
+
 ## 🧩 Prefixes, Owners and Modules
 
 | Concept | Meaning |
@@ -186,7 +238,8 @@ Finja core.
 
 Project-local `.error_contract/` contains regenerated preflight state. Its
 `baseline.json` stores fingerprints of existing scanner findings so only new
-debt blocks completion. The folder is not a registry and must remain ignored.
+debt blocks completion. The fingerprints do not depend on line numbers, so
+editing above old debt does not make it new. The folder is not a registry and must remain ignored.
 The user-level `~/.error_contract/` contains project registration and legacy
 fallback ledgers; neither location belongs in a public commit.
 
@@ -197,6 +250,19 @@ do not receive an error namespace, local state folder or automatic stop gate.
 ---
 
 ## 📋 Version History
+
+### v1.6.0
+
+- Rules for Java, Kotlin and C#; one-line `except: pass` / `except Exception: pass`, exception tuples, `contextlib.suppress(Exception)`, empty and comment-only catches, `catch { }`, dropped promises and generic throws are found.
+- Languages without rules are reported as `language_unchecked` instead of passing as clean.
+- Inline exceptions with a reason: `error-contract: allow <rule> <reason>`.
+- Numbered error classes in Java, Kotlin, C# and JS/TS are checked against the legend.
+- Baseline keys no longer depend on line numbers; 1.5.0 baselines migrate automatically. A baseline seeded late never absorbs the session's own findings; edited files are matched exactly.
+- Claude Code hooks (SessionStart, PostToolUse, Stop) merged into `~/.claude/settings.json`.
+- The Stop gate blocks once when it crashes; the loop guard resets on every new edit. Fixed a gate crash for projects without a registry entry.
+- Error event 1.0 (`error_contract/event.py`), kept identical to the Analytics sender by a test.
+- Reports and `--json` are always UTF-8; skip folders count only inside the project.
+- One test per rule and language, and a CI workflow.
 
 ### v1.5.0
 

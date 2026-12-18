@@ -6,9 +6,13 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  error_contract/hooks_runner.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.5.0
+  Version: 1.6.0
   Description:
     Dual-harness hooks for Grok (camelCase) and Codex (snake_case).
+
+  New in v1.6.0:
+    • Stop gate blocks once when it crashes instead of passing
+    • Loop guard resets on every new edit
 
   New in v1.0.0:
     • Production release packaging for public GitHub
@@ -149,6 +153,7 @@ def _paths_from_tool(tool: str, tin: dict[str, Any]) -> list[str]:
         "TargetFile",
         "AbsolutePath",
         "FilePath",
+        "notebook_path",
     ):
         v = tin.get(k)
         if v:
@@ -266,8 +271,9 @@ def handle_post_tool_use(event: dict[str, Any]) -> int:
                 session_id=sid,
                 workspace_root=root,
             )
-    except Exception:
-        pass
+    except Exception as exc:  # noqa: BLE001
+        # Losing the edit mark would let the Stop gate skip this file: say so on stderr.
+        sys.stderr.write(f"error-contract: could not record the edit ({type(exc).__name__})\n")
     return 0
 
 
@@ -288,6 +294,7 @@ def handle_stop(event: dict[str, Any]) -> int:
         return 0
 
     state = load_session_state(sid)
+    # Loop guard: three blocks in a row without a new edit (mark_edit resets the count).
     if state.get("gate_blocks", 0) >= 3:
         return 0
     stop_active = bool(_g(event, "stop_hook_active", "stopHookActive", "continuationActive", default=False))
@@ -306,9 +313,13 @@ def handle_stop(event: dict[str, Any]) -> int:
 
     try:
         result = gate(root, session_id=sid, only_edited=True)
-    except Exception as e:
-        sys.stderr.write(f"error-contract gate error: {e}\n")
-        return 0
+    except Exception as exc:  # noqa: BLE001
+        # A broken gate must not wave the turn through: block once, then let the agent go.
+        if stop_active:
+            return 0
+        result = {"ok": False, "summary": (
+            f"Error Contract gate could not run ({type(exc).__name__}). "
+            "Run `error-contract gate . --force` and fix the cause before finishing.")}
 
     if result.get("skipped") or result.get("ok"):
         return 0

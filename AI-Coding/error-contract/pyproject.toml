@@ -2,7 +2,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/error-contract / pyproject.toml
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 1.5.0
+# Version: 1.6.0
 # Description: Python package and CLI metadata for Error Contract.
 # New in v1.4.0: Per-project scan_exclude list with a required reason per entry.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.
@@ -10,7 +10,7 @@
 
 [project]
 name = "error-contract"
-version = "1.5.0"
+version = "1.6.0"
 description = "Cross-project error contract with canonical namespaces and ambient agent hooks (J. Apps)"
 requires-python = ">=3.10"
 readme = "README.md"
