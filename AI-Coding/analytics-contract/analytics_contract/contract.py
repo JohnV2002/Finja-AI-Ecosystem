@@ -6,8 +6,13 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  analytics_contract / contract.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.2.0
+  Version: 1.3.0
   Description: Create and validate the public project analytics contract.
+
+  New in v1.3.0:
+
+    - auth_key_env/ca_file_env (jcomm key per project); old auth_token_env and plain-http endpoints reported
+
 
   New in v1.1.0:
     - New contracts carry a `flare` block (signals, apply mode, card words); validate checks it
@@ -31,6 +36,7 @@ from typing import Any
 
 from .detect import detect_project
 from .events import DEFAULT_ALLOWED_TAGS
+from .sender_template import endpoint_problem
 from .flare import default_flare_block, validate_flare_block
 
 
@@ -54,7 +60,8 @@ def build_contract(path: str | Path) -> dict[str, Any]:
             "enabled": False,
             "endpoint": None,
             "endpoint_env": "ANALYTICS_ENDPOINT",
-            "auth_token_env": "ANALYTICS_TOKEN",
+            "auth_key_env": "ANALYTICS_KEY",
+            "ca_file_env": "ANALYTICS_CA_FILE",
             "timeout_ms": 750,
             "fail_silent": True,
             "queue": {"max_events": 1000, "batch_size": 100, "drop_oldest": True},
@@ -113,6 +120,13 @@ def validate_contract(path: str | Path) -> list[str]:
         problems.append("analytics.fail_silent must remain true")
     if not analytics.get("endpoint_env") and not analytics.get("endpoint"):
         problems.append("endpoint_env or endpoint must be configured")
+    if analytics.get("endpoint"):
+        problem = endpoint_problem(str(analytics["endpoint"]))
+        if problem:
+            problems.append(problem)
+    if "auth_token_env" in analytics:
+        problems.append("analytics.auth_token_env is gone since 1.3.0: senders sign with a jcomm key "
+                        "(auth_key_env, default ANALYTICS_KEY); replace the shared bearer token")
     if integration.get("file_path_mode") != "project_relative":
         problems.append("error file paths must be project_relative")
     if integration.get("include_source") is not False:

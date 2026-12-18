@@ -6,8 +6,11 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  analytics_contract / sender.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.2.0
+  Version: 1.3.0
   Description: Copy the canonical sender into a project, with that project's header.
+
+  New in v1.3.0:
+    - sender_drift/find_senders: project copies must equal the template body
 
   New in v1.1.0:
     - First version (`analytics-contract sender --lang python`)
@@ -77,3 +80,39 @@ def write_sender(project_root: str | Path, *, language: str, out: str | None, pr
     target.write_text(render_sender(language=language, project_name=project_name, module=module,
                                     version=version), encoding="utf-8", newline="\n")
     return target
+
+
+SKIP_PARTS = {".venv", "venv", "node_modules", "site-packages", "dist-packages", ".git", "__pycache__", "backups"}
+_LEADING_DOCSTRING = re.compile(r'\A\s*(?:"""|\'\'\').*?(?:"""|\'\'\')', re.S)
+
+
+def template_body(language: str = "python") -> str:
+    source = (Path(__file__).with_name(LANGUAGES[language])).read_text(encoding="utf-8")
+    return source.partition(BODY_MARKER)[2]
+
+
+def _normalized(text: str) -> str:
+    return "\n".join(line.rstrip() for line in text.replace("\r\n", "\n").strip().splitlines())
+
+
+def sender_drift(path: str | Path) -> bool:
+    """True when a project's sender differs from the template body (its own header aside)."""
+    text = Path(path).read_text(encoding="utf-8-sig", errors="replace")
+    body = _LEADING_DOCSTRING.sub("", text, count=1)
+    return _normalized(body) != _normalized(template_body())
+
+
+def find_senders(project_root: str | Path) -> list[Path]:
+    """Python files in the project that define an AnalyticsSender (vendored copies included)."""
+    root = Path(project_root).expanduser().resolve()
+    found = []
+    for path in root.rglob("*.py"):
+        if SKIP_PARTS & set(path.relative_to(root).parts) or "test" in path.name:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8-sig", errors="replace")
+        except OSError:
+            continue
+        if "class AnalyticsSender" in text:
+            found.append(path)
+    return sorted(found)

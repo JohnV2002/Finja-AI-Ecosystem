@@ -6,8 +6,13 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  test_sender_and_flare.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.2.0
+  Version: 1.3.0
   Description: The generated Python sender and the contract's `flare` block.
+
+  New in v1.3.0:
+
+    - jcomm signature checked by the real receiver, TLS rule, worker survival, one validator, drift/gate
+
 
   New in v1.1.0:
     - Proves the generated sender is standalone, off by default, privacy-safe and
@@ -24,12 +29,15 @@
 
 from __future__ import annotations
 
+import base64
 import importlib.util
 import json
 import logging
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -40,10 +48,17 @@ from analytics_contract.contract import build_contract, validate_contract, write
 from analytics_contract.events import validate_event  # noqa: E402
 from analytics_contract.flare import default_flare_block, validate_flare_block  # noqa: E402
 from analytics_contract.models import ProjectProfile  # noqa: E402
-from analytics_contract.sender import SenderError, render_sender, write_sender  # noqa: E402
+from analytics_contract.sender import (  # noqa: E402
+    SenderError,
+    find_senders,
+    render_sender,
+    sender_drift,
+    write_sender,
+)
 
+KEY = bytes(range(32))
 ENV = {"ANALYTICS_ENABLED": "true", "ANALYTICS_ENDPOINT": "http://analytics-collector:8080",
-       "ANALYTICS_TOKEN": "ingest-token"}
+       "ANALYTICS_KEY": base64.urlsafe_b64encode(KEY).decode("ascii").rstrip("=")}
 
 
 class Collector:
@@ -121,8 +136,11 @@ class TestGeneratedFile(GeneratedProject):
         body = text.split('"""', 2)[2]
         self.assertNotIn("import analytics_contract", body)  # no runtime dependency on the tool
         self.assertNotIn("from analytics_contract", body)
-        # Projects run the Error Contract gate over this file: no broad catch may come with it.
-        self.assertNotIn("except Exception", body)
+        # Projects run the Error Contract gate over this file: a broad catch only with a reasoned allow.
+        lines = body.splitlines()
+        for index, line in enumerate(lines):
+            if "except Exception" in line:
+                self.assertIn("error-contract: allow broad_except_unstructured", lines[index - 1])
         self.assertNotIn("except:", body)
         self.assertNotIn("AI-Coding Tooling", text)
 
@@ -144,9 +162,9 @@ class TestGeneratedFile(GeneratedProject):
         self.assertEqual(self.sender().config.project_id, "demo-app")
 
     def test_misconfiguration_stays_off_with_a_reason(self) -> None:
-        config, problem = self.module.AnalyticsConfig.from_environment(self.root, {**ENV, "ANALYTICS_TOKEN": ""})
+        config, problem = self.module.AnalyticsConfig.from_environment(self.root, {**ENV, "ANALYTICS_KEY": ""})
         self.assertFalse(config.enabled)
-        self.assertIn("token", problem)
+        self.assertIn("jcomm key", problem)
 
 
 class TestEvents(GeneratedProject):
@@ -279,6 +297,119 @@ class TestFlareBlock(unittest.TestCase):
             contract.pop("flare")
             (Path(tmp) / "analytics_contract.json").write_text(json.dumps(contract), encoding="utf-8")
             self.assertEqual(validate_contract(tmp), [])
+
+
+JCOMM = Path(__file__).resolve().parents[1] / "communication-contract" / "runtime" / "python"
+
+
+class TestTransportSecurity(GeneratedProject):
+    def test_batches_carry_a_jcomm_signature_the_receiver_accepts(self) -> None:
+        collector = Collector()
+        sender = self.sender(collector)
+        sender.record_exception(self.raised())
+        seen: list[tuple] = []
+        sender.transport = lambda url, body, headers, timeout: seen.append((url, body, headers)) or 202
+        self.assertEqual(sender.flush_once(), 1)
+        url, body, headers = seen[0]
+        self.assertNotIn("Authorization", headers)
+        self.assertIn('keyid="demo-app"', headers["Signature-Input"])
+        if not (JCOMM / "jcomm").is_dir():
+            self.skipTest("jcomm runtime not next to this checkout")
+        with mock.patch.object(sys, "path", [str(JCOMM), *sys.path]):
+            from jcomm import ReplayCache, verify_request
+        caller = verify_request("POST", url, headers, body, keys={"demo-app": KEY}, replay=ReplayCache(60),
+                                max_bytes=1_000_000)
+        self.assertEqual(caller, "demo-app")
+        tampered = body.replace(b"demo-app", b"demo-apq")
+        with self.assertRaises(Exception):
+            verify_request("POST", url, headers, tampered, keys={"demo-app": KEY}, replay=ReplayCache(60),
+                           max_bytes=1_000_000)
+
+    def test_plain_http_only_stays_on_the_host_or_container_network(self) -> None:
+        problem = self.module.endpoint_problem
+        self.assertIsNone(problem("http://127.0.0.1:8081"))
+        self.assertIsNone(problem("http://localhost:8081"))
+        self.assertIsNone(problem("http://analytics-collector:8080"))
+        self.assertIsNone(problem("https://analytics.example.org"))
+        self.assertIn("https", problem("http://192.0.2.10:8081"))
+        self.assertIn("https", problem("http://analytics.example.org"))
+        self.assertIn("credentials", problem("https://u:p@analytics.example.org"))
+        config, reason = self.module.AnalyticsConfig.from_environment(
+            self.root, {**ENV, "ANALYTICS_ENDPOINT": "http://192.0.2.10:8081"})
+        self.assertFalse(config.enabled)
+        self.assertIn("https", reason)
+
+    def test_short_keys_are_refused(self) -> None:
+        self.assertIsNone(self.module.decode_key("c2hvcnQ"))
+        self.assertIsNone(self.module.decode_key("not base64 !!"))
+        self.assertEqual(self.module.decode_key(ENV["ANALYTICS_KEY"]), KEY)
+
+    def test_a_broken_response_never_escapes_flush(self) -> None:
+        import http.client
+        sender = self.sender()
+        sender.record_exception(self.raised())
+
+        def broken(*_):
+            raise http.client.IncompleteRead(b"")
+
+        sender.transport = broken
+        self.assertEqual(sender.flush_once(), 0)
+        self.assertEqual(sender.queued(), 1)  # kept for the retry
+
+    def test_the_worker_survives_a_surprise(self) -> None:
+        sender = self.sender()
+        calls = {"n": 0}
+
+        def flaky():
+            calls["n"] += 1
+            raise RuntimeError("surprise")
+
+        sender.flush_once = flaky
+        patcher = mock.patch.object(self.module, "FLUSH_INTERVAL_SECONDS", 0.01)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        sender.start()
+        deadline = time.monotonic() + 2
+        while calls["n"] < 3 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        sender.flush_once = lambda: 0  # stop() flushes one last time
+        sender.stop()
+        self.assertGreaterEqual(calls["n"], 3)
+        self.assertEqual(self.problems[0]["reason"], "worker_RuntimeError")
+
+
+class TestOneValidator(unittest.TestCase):
+    def test_engine_rejects_what_the_collector_rejects(self) -> None:
+        base = {"schema_version": "1.0", "event_id": "e1", "timestamp": "2026-12-18T10:00:00+00:00",
+                "project_id": "demo-app", "event_name": "error.occurrence", "kind": "error",
+                "error": {"code": "DEMO-502", "fingerprint": "abc", "affected_file": "demo/logic.py", "line": 3}}
+        self.assertEqual(validate_event(base), [])
+        broken = [
+            {"module": "m" * 129}, {"timestamp": "yesterday"}, {"value": "12"}, {"unit": "u" * 33},
+            {"duration_ms": -1}, {"extensions": {"x_user_id": 1}},
+            {"error": {**base["error"], "line": 0}}, {"error": {**base["error"], "line": -1}},
+            {"tags": {f"t{i}": 1 for i in range(17)}},
+        ]
+        for change in broken:
+            with self.subTest(change=str(change)[:40]):
+                self.assertNotEqual(validate_event({**base, **change}), [])
+
+
+class TestSenderDrift(GeneratedProject):
+    def test_a_generated_sender_has_no_drift_and_an_edited_one_has(self) -> None:
+        self.assertEqual(find_senders(self.root), [self.target])
+        self.assertFalse(sender_drift(self.target))
+        self.assertEqual(cli_main(["gate", str(self.root)]), 0)
+        text = self.target.read_text(encoding="utf-8")
+        self.target.write_text(text.replace('"env-auth"', '"auth"'), encoding="utf-8")
+        self.assertTrue(sender_drift(self.target))
+        self.assertEqual(cli_main(["gate", str(self.root)]), 1)
+
+    def test_the_gate_refuses_the_old_shared_token(self) -> None:
+        contract = json.loads((self.root / "analytics_contract.json").read_text(encoding="utf-8"))
+        contract["analytics"]["auth_token_env"] = "ANALYTICS_TOKEN"
+        (self.root / "analytics_contract.json").write_text(json.dumps(contract), encoding="utf-8")
+        self.assertIn("auth_token_env", " ".join(validate_contract(self.root)))
 
 
 if __name__ == "__main__":

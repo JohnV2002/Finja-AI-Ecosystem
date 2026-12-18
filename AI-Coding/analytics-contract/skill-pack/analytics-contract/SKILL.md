@@ -39,8 +39,13 @@ useful instrumentation without making an analytics backend a runtime dependency.
 - Error analytics may include the structured code and project-relative affected
   file plus optional line. Never include source, stack traces, absolute paths,
   secrets, prompts, raw SQL, or personal data by default.
-- Endpoint and token come from runtime configuration or environment variables;
-  never commit a real IP or token.
+- Endpoint and key come from runtime configuration or environment variables;
+  never commit a real address or key. Each project signs with its own jcomm key
+  (`ANALYTICS_KEY`, key id = project id); there is no shared ingest token.
+- Off-host endpoints use `https://`; plain `http://` only on the same host or
+  Docker network.
+- Use the generated sender unchanged; `analytics-contract gate .` fails on a
+  copy that drifted. Run it before saying done.
 
 ## While building or migrating
 

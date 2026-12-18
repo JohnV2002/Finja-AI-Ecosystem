@@ -2,8 +2,9 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/analytics-contract / schemas/api.openapi.yaml
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 1.2.0
+# Version: 1.3.0
 # Description: Stable ingestion and query API for Analytics Contract adapters.
+# New in v1.3.0: Ingest is signed with jcomm (RFC 9421, one key per project); query keeps bearer.
 # New in v1.0.1: Idempotent receipts and privacy-safe error fingerprints.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.
 # ============================================================================
@@ -30,9 +31,12 @@ paths:
   /v1/events:
     post:
       operationId: ingestAnalyticsEvents
+      description: >-
+        Signed with jcomm-v1 (Communication Contract): Content-Digest, Signature-Input
+        and Signature headers, keyid = project id. The collector stores a batch only when
+        every event's project_id equals the verified key id. Body at most 256 KiB.
       security:
-        - bearerAuth: []
-        - {}
+        - jcommSignature: []
       requestBody:
         required: true
         content:
@@ -48,6 +52,12 @@ paths:
                 $ref: "#/components/schemas/IngestReceipt"
         "400":
           description: Invalid schema or unsafe event payload.
+        "401":
+          description: Missing, invalid, expired or replayed jcomm signature.
+        "403":
+          description: The signing project is not an allowed caller, or an event names another project.
+        "413":
+          description: Body larger than the ingest limit.
   /v1/query:
     post:
       operationId: queryAnalytics
@@ -72,6 +82,11 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
+    jcommSignature:
+      type: apiKey
+      in: header
+      name: Signature
+      description: RFC 9421 HMAC-SHA256, jcomm-v1 profile; see the Communication Contract.
   schemas:
     Health:
       type: object

@@ -1,0 +1,51 @@
+# ============================================================================
+# Project: J. Apps - AI-Coding Tooling
+# Module: .github/workflows / analytics-contract.yml
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 1.3.0
+# Description: Runs the Analytics Contract's tests: contract rules, one event
+#              validator, the sender (jcomm signing checked against the real
+#              jcomm receiver), drift and gate.
+# New in v1.3.0: First workflow (Phase 6 Contract Inspection); also runs when
+#                the jcomm runtime changes, since every sender signs with it.
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+# ============================================================================
+
+name: Analytics Contract
+
+on:
+  push:
+    branches: [ "main", "dev" ]
+    paths:
+      - 'AI-Coding/analytics-contract/**'
+      - 'AI-Coding/communication-contract/runtime/python/jcomm/**'
+      - '.github/workflows/analytics-contract.yml'
+  pull_request:
+    branches: [ "main", "dev" ]
+    paths:
+      - 'AI-Coding/analytics-contract/**'
+      - 'AI-Coding/communication-contract/runtime/python/jcomm/**'
+      - '.github/workflows/analytics-contract.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Analytics Contract (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: [ "3.10", "3.12" ]
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run tests
+        working-directory: ./AI-Coding/analytics-contract
+        run: python -m unittest discover -p "test_*.py" -v

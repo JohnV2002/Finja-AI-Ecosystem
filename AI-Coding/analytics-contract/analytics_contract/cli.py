@@ -6,8 +6,13 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  analytics_contract / cli.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.2.0
+  Version: 1.3.0
   Description: CLI for detection, initialization, planning, and validation.
+
+  New in v1.3.0:
+
+    - `gate`: contract rules plus drift of copied senders (exit 1)
+
 
   New in v1.0.1:
     - Applies each project's reviewed tag allowlist during event validation
@@ -31,7 +36,7 @@ from .contract import load_allowed_tags, validate_contract, write_contract
 from .detect import detect_project
 from .events import validate_event
 from .install_skills import install_skills
-from .sender import SenderError, write_sender
+from .sender import SenderError, find_senders, sender_drift, write_sender
 
 
 def _print_json(value) -> None:
@@ -127,6 +132,27 @@ def cmd_sender(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_gate(args: argparse.Namespace) -> int:
+    """Contract rules plus sender copies that drifted from the template; exit 1 on any problem."""
+    profile = detect_project(args.path)
+    if profile.exempt:
+        print(f"Analytics gate: skip ({profile.exemption_reason})")
+        return 0
+    root = Path(args.path).expanduser().resolve()
+    problems = [f"analytics_contract.json: {p}" for p in validate_contract(root)]
+    for sender in find_senders(root):
+        if sender_drift(sender):
+            problems.append(f"{sender.relative_to(root).as_posix()}: differs from the analytics-contract "
+                            f"{__version__} sender; regenerate it with `analytics-contract sender --force`")
+    if problems:
+        print(f"BLOCKED: {len(problems)} Analytics Contract problem(s).")
+        for problem in problems:
+            print(f"  - {problem}")
+        return 1
+    print("OK: contract and sender follow the Analytics Contract.")
+    return 0
+
+
 def cmd_install(args: argparse.Namespace) -> int:
     engines = tuple(part.strip() for part in args.engines.split(",") if part.strip())
     try:
@@ -174,6 +200,10 @@ def build_parser() -> argparse.ArgumentParser:
     sender.add_argument("--version", required=True, help="Project version MAJOR.FEATURES.BUGS for the header")
     sender.add_argument("--force", action="store_true")
     sender.set_defaults(func=cmd_sender)
+
+    gate = sub.add_parser("gate", help="Contract rules and sender drift; exit 1 on problems")
+    gate.add_argument("path", nargs="?", default=".")
+    gate.set_defaults(func=cmd_gate)
 
     install = sub.add_parser("install-skills", help="Install skills and always-active rules for coding agents")
     install.add_argument("--engines", default="codex,grok,claude,kimi,antigravity",
