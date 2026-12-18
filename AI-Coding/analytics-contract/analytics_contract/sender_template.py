@@ -504,8 +504,9 @@ class AnalyticsSender:
                  on_failure: Callable[[dict[str, Any]], None] = lambda problem: None,
                  clock: Callable[[], float] = time.monotonic) -> None:
         self.config, self.root = config, Path(root)
-        self.transport = transport if transport is not None else (
-            http_transport(config.ca_file) if config.enabled else None)
+        if transport is None and config.enabled:
+            transport = http_transport(config.ca_file)
+        self.transport = transport
         self.on_failure, self.clock = on_failure, clock
         self.sampler = sampler if sampler is not None else (ProcSampler() if ProcSampler.supported() else None)
         self._queue: deque[dict[str, Any]] = deque()
@@ -691,7 +692,7 @@ class AnalyticsSender:
                    **jcomm_headers("POST", url, body, key_id=self.config.project_id, key=self.config.key)}
         try:
             return self.transport(url, body, headers, self.config.timeout_seconds)
-        except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException):
+        except (OSError, ValueError, http.client.HTTPException):  # URLError is an OSError
             return None
 
     def start(self) -> None:

@@ -83,7 +83,7 @@ def write_sender(project_root: str | Path, *, language: str, out: str | None, pr
 
 
 SKIP_PARTS = {".venv", "venv", "node_modules", "site-packages", "dist-packages", ".git", "__pycache__", "backups"}
-_LEADING_DOCSTRING = re.compile(r'\A\s*(?:"""|\'\'\')(?s:.*?)(?:"""|\'\'\')')
+_LEADING_DOCSTRING = re.compile(r'\A\s*(?:"""|\'\'\').*?(?:"""|\'\'\')', re.S)
 
 
 def template_body(language: str = "python") -> str:

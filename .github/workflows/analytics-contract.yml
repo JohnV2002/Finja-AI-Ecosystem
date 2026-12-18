@@ -46,9 +46,6 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Install the schema check's YAML parser
-        run: python -m pip install "pyyaml>=6.0.3,<7"
-
       - name: Run tests
         working-directory: ./AI-Coding/analytics-contract
         run: python -m unittest discover -p "test_*.py" -v

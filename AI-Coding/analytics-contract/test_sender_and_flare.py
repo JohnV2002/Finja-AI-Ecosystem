@@ -37,6 +37,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -314,9 +315,8 @@ class TestTransportSecurity(GeneratedProject):
         self.assertIn('keyid="demo-app"', headers["Signature-Input"])
         if not (JCOMM / "jcomm").is_dir():
             self.skipTest("jcomm runtime not next to this checkout")
-        sys.path.insert(0, str(JCOMM))
-        self.addCleanup(sys.path.remove, str(JCOMM))
-        from jcomm import ReplayCache, verify_request
+        with mock.patch.object(sys, "path", [str(JCOMM), *sys.path]):
+            from jcomm import ReplayCache, verify_request
         caller = verify_request("POST", url, headers, body, keys={"demo-app": KEY}, replay=ReplayCache(60),
                                 max_bytes=1_000_000)
         self.assertEqual(caller, "demo-app")
@@ -365,7 +365,9 @@ class TestTransportSecurity(GeneratedProject):
             raise RuntimeError("surprise")
 
         sender.flush_once = flaky
-        self.module.FLUSH_INTERVAL_SECONDS = 0.01
+        patcher = mock.patch.object(self.module, "FLUSH_INTERVAL_SECONDS", 0.01)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         sender.start()
         deadline = time.monotonic() + 2
         while calls["n"] < 3 and time.monotonic() < deadline:
