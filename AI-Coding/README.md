@@ -19,7 +19,7 @@ README, installation guide, engine and tests one level below it.
 |----------|---------|---------|---------------|
 | Error Contract | 1.6.0 | Structured error namespaces, public code legends, scanner rules for Python, JS/TS, Java, Kotlin and C#, the shared error event and baseline-aware gates | [Open README](error-contract/README.md) |
 | GitHub Contract | 1.4.1 | Project-native headers, module-wide versions (headers and package manifests), README completeness, leak prevention with reasoned exceptions | [Open README](github-contract/README.md) |
-| Analytics Contract | 1.2.0 | Opt-in, fail-silent analytics, canonical Python sender and Flare onboarding block | [Open README](analytics-contract/README.md) |
+| Analytics Contract | 1.3.0 | Opt-in, fail-silent analytics; senders sign with jcomm (one key per project), one validator, drift gate | [Open README](analytics-contract/README.md) |
 | Crypto Contract | 0.7.0 | Post-quantum hybrid crypto profile, `jcrypto` runtime, scanner, value-free secrets audit, data lifecycle per store | [Open README](crypto-contract/README.md) |
 | Communication Contract | 0.6.0 | Declared service-to-service actions, RFC 9421 signed requests (`jcomm`), strict schemas, replay protection, endpoint control, analytics events | [Open README](communication-contract/README.md) |
 
@@ -89,6 +89,7 @@ analytics-contract detect .
 analytics-contract init .
 analytics-contract plan .
 analytics-contract validate .
+analytics-contract gate .
 ```
 
 Number categories are defined by each namespace in the repository-root legend;

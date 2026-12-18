@@ -82,9 +82,15 @@
           "type": "string",
           "default": "ANALYTICS_ENDPOINT"
         },
-        "auth_token_env": {
+        "auth_key_env": {
           "type": "string",
-          "default": "ANALYTICS_TOKEN"
+          "default": "ANALYTICS_KEY",
+          "description": "Environment variable with this project's base64url jcomm key for the collector."
+        },
+        "ca_file_env": {
+          "type": "string",
+          "default": "ANALYTICS_CA_FILE",
+          "description": "Optional environment variable naming a CA bundle for the collector's TLS certificate."
         },
         "timeout_ms": {
           "type": "integer",

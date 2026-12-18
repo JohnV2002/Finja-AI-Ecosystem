@@ -6,8 +6,13 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  analytics-contract / test_analytics_contract.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.2.0
+  Version: 1.3.0
   Description: Regression tests for detection, safe defaults, and event schema.
+
+  New in v1.3.0:
+
+    - Engine validation now runs the sender template's rules
+
 
   New in v1.0.1:
     - Covers idempotency, fingerprints, tag limits, and safe extensions
