@@ -60,7 +60,7 @@ def _read(path: Path) -> str | None:
 
 
 def _finding(rule: Rule, prefix: str, rel: str, line: int, snippet: str, severity: str = "") -> Finding:
-    return Finding(rule=rule.rule, severity=severity or rule.severity, path=rel, line=line,
+    return Finding(rule=rule.name, severity=severity or rule.severity, path=rel, line=line,
                    message=rule.message.format(prefix=prefix), snippet=snippet.strip()[:200],
                    suggestion=rule.suggestion.format(prefix=prefix))
 
@@ -101,7 +101,7 @@ def _py_block(lines: list[str], index: int, indent: int, rest: str) -> tuple[lis
 
 
 def _py_except(match: re.Match[str], body: list[str]) -> Rule | None:
-    what = match.group("what").strip()
+    what = R.PY_EXCEPT_AS.sub("", match.group("head")).strip()
     text = "\n".join(body)
     if not what:
         return None if re.search(r"^raise\s*$", text, re.M) else R.BARE_EXCEPT
@@ -116,37 +116,53 @@ def _py_except(match: re.Match[str], body: list[str]) -> Rule | None:
     return R.BROAD_UNSTRUCTURED
 
 
+# Per-line Python rules besides except clauses: (pattern, rule).
+_PY_LINE_RULES = (
+    (R.PY_SUPPRESS, R.SWALLOWED),
+    (R.PY_TRACEBACK, R.TRACEBACK_PRINT),
+    (R.PY_GENERIC_RAISE, R.GENERIC_RAISE),
+    (R.PY_UNEXPECTED, R.UNEXPECTED_999),
+)
+
+
+def _print_finding(rel: str, line: str, number: int, prefix: str, soft: bool) -> Finding:
+    """raw_print, softer in CLI entry points and below `if __name__ == "__main__":`."""
+    rule = R.RAW_PRINT_ERROR if R.PY_PRINT_ERROR.search(line) else R.RAW_PRINT
+    severity = ""
+    if soft:
+        severity = "low" if rule is R.RAW_PRINT else "medium"
+    return _finding(rule, prefix, rel, number, line, severity)
+
+
+def _except_findings(rel: str, lines: list[str], prefix: str) -> tuple[list[Finding], set[int]]:
+    """Findings for except clauses, and the body lines already covered by except_print."""
+    findings: list[Finding] = []
+    covered: set[int] = set()
+    for index, line in enumerate(lines):
+        match = R.PY_EXCEPT.match(line)
+        if not match:
+            continue
+        body, end = _py_block(lines, index, len(match.group("indent")), match.group("rest"))
+        rule = _py_except(match, body)
+        if rule:
+            findings.append(_finding(rule, prefix, rel, index + 1, line))
+            if rule is R.EXCEPT_PRINT:
+                covered.update(range(index + 1, end))
+    return findings, covered
+
+
 def scan_python_text(rel: str, text: str, prefix: str, *, cli: bool = False) -> list[Finding]:
     lines = text.splitlines()
-    findings: list[Finding] = []
+    findings, covered = _except_findings(rel, lines, prefix)
     main_from = next((i for i, l in enumerate(lines) if l.startswith("if __name__")), len(lines))
-    except_lines: set[int] = set()
     for index, line in enumerate(lines):
-        stripped = line.strip()
-        if stripped.startswith("#"):
+        if line.lstrip().startswith("#"):
             continue
-        number = index + 1
-        match = R.PY_EXCEPT.match(line)
-        if match:
-            body, _end = _py_block(lines, index, len(match.group("indent")), match.group("rest"))
-            rule = _py_except(match, body)
-            if rule:
-                findings.append(_finding(rule, prefix, rel, number, stripped))
-                if rule is R.EXCEPT_PRINT:
-                    except_lines.update(range(index + 1, _end))
-        if R.PY_SUPPRESS.search(line):
-            findings.append(_finding(R.SWALLOWED, prefix, rel, number, stripped))
-        if R.PY_TRACEBACK.search(line):
-            findings.append(_finding(R.TRACEBACK_PRINT, prefix, rel, number, stripped))
-        if R.PY_GENERIC_RAISE.search(line):
-            findings.append(_finding(R.GENERIC_RAISE, prefix, rel, number, stripped))
-        if R.PY_UNEXPECTED.search(line):
-            findings.append(_finding(R.UNEXPECTED_999, prefix, rel, number, stripped))
-        if R.PY_PRINT.search(line) and index not in except_lines:
-            rule = R.RAW_PRINT_ERROR if R.PY_PRINT_ERROR.search(line) else R.RAW_PRINT
-            soft = cli or index > main_from
-            severity = ("low" if rule is R.RAW_PRINT else "medium") if soft else ""
-            findings.append(_finding(rule, prefix, rel, number, stripped, severity))
+        findings.extend(_finding(rule, prefix, rel, index + 1, line)
+                        for pattern, rule in _PY_LINE_RULES if pattern.search(line))
+        if R.PY_PRINT.search(line) and index not in covered:
+            findings.append(_print_finding(rel, line, index + 1, prefix, cli or index > main_from))
+    findings.sort(key=lambda f: f.line)
     return _allowed(findings, lines)
 
 
@@ -182,23 +198,29 @@ def _broad_catch(params: str | None, language: str) -> bool:
     return bool(R.BROAD_TYPES.search(params))
 
 
+def _catch_findings(rel: str, text: str, lines: list[str], prefix: str, language: str) -> list[Finding]:
+    """Empty catches (comments do not count) and broad catches that drop the error."""
+    out: list[Finding] = []
+    for match in R.CATCH_HEAD.finditer(text):
+        body = text[match.end():_block_end(text, match.end() - 1) - 1]
+        line = _line_at(text, match.start())
+        if not R.COMMENT.sub("", body).strip():
+            out.append(_finding(R.EMPTY_CATCH, prefix, rel, line, lines[line - 1]))
+        elif _broad_catch(match.group("params"), language) and not _passes_error_on(
+                body, _catch_var(match.group("params") or "", language)):
+            out.append(_finding(R.BROAD_UNSTRUCTURED, prefix, rel, line, lines[line - 1]))
+    return out
+
+
+def _passes_error_on(body: str, var: str) -> bool:
+    if R.BRACE_HANDLED.search(body):
+        return True
+    return bool(var) and re.search(rf"\b{re.escape(var)}\b", body) is not None
+
+
 def scan_brace_text(rel: str, text: str, prefix: str, language: str) -> list[Finding]:
     lines = text.splitlines()
-    findings: list[Finding] = []
-    empty_starts: set[int] = set()
-    for match in R.EMPTY_CATCH_BLOCK.finditer(text):
-        empty_starts.add(match.start())
-        findings.append(_finding(R.EMPTY_CATCH, prefix, rel, _line_at(text, match.start()),
-                                 lines[_line_at(text, match.start()) - 1]))
-    for match in R.CATCH_HEAD.finditer(text):
-        if match.start() in empty_starts or not _broad_catch(match.group("params"), language):
-            continue
-        body = text[match.end():_block_end(text, match.end() - 1) - 1]
-        var = _catch_var(match.group("params") or "", language)
-        if R.BRACE_HANDLED.search(body) or (var and re.search(rf"\b{re.escape(var)}\b", body)):
-            continue
-        line = _line_at(text, match.start())
-        findings.append(_finding(R.BROAD_UNSTRUCTURED, prefix, rel, line, lines[line - 1]))
+    findings = _catch_findings(rel, text, lines, prefix, language)
     if language == "javascript":
         for match in R.JS_PROMISE_SWALLOW.finditer(text):
             line = _line_at(text, match.start())

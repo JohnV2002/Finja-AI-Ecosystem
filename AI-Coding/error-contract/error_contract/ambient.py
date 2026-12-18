@@ -35,6 +35,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import posixpath
+import re
 import time
 from pathlib import Path
 from typing import Any, Optional
@@ -443,20 +445,28 @@ def mark_edit(
     return {"dirty": state.get("dirty", False), "tracked": False}
 
 
-def _edited_relative(root: Path, edited: list[str]) -> set[str]:
-    """Edited paths as project-relative POSIX paths; empty and outside paths are dropped."""
+_ABSOLUTE = re.compile(r"^(?:[A-Za-z]:/|/)")
+
+
+def _edited_relative(roots: list[Path], edited: list[str]) -> set[str]:
+    """Edited paths as project-relative POSIX paths; empty and outside paths are dropped.
+
+    Pure string work: paths from the session state never reach the filesystem.
+    ``roots`` holds the workspace as given and as resolved (Z: may resolve to a UNC share).
+    """
+    fold = str.lower if os.name == "nt" else str
+    prefixes = {fold(r.as_posix().rstrip("/")) + "/" for r in roots}
     out: set[str] = set()
     for raw in edited:
-        text = str(raw or "").strip().replace("\\", "/")
-        if not text:
+        text = posixpath.normpath(str(raw or "").strip().replace("\\", "/")) if raw else ""
+        if not text or text == "." or text.startswith("../"):
             continue
-        path = Path(text)
-        if path.is_absolute() or text.startswith("/"):
-            try:
-                text = path.resolve().relative_to(root).as_posix()
-            except (OSError, ValueError):
+        if _ABSOLUTE.match(text) or text.startswith("//"):
+            prefix = next((p for p in prefixes if fold(text).startswith(p)), None)
+            if prefix is None:
                 continue
-        out.add(text[2:] if text.startswith("./") else text)
+            text = text[len(prefix):]
+        out.add(text)
     return out
 
 
@@ -521,7 +531,7 @@ def gate(
     if report.exclusions is not None:
         out["excluded"] = report.exclusions.excluded_count
 
-    edited = _edited_relative(root_p, state.get("edited_files") or [])
+    edited = _edited_relative([Path(root).expanduser(), root_p], state.get("edited_files") or [])
     # Empty baseline file is valid (0 debt). Seeded late (no preflight), it takes only files
     # this session did not touch: the session's own findings never become baseline debt.
     if not baseline_path(root_p).is_file():

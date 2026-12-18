@@ -226,6 +226,20 @@ def _claude_hook_command(engine_root: str, arg: str) -> str:
     return f'PYTHONPATH="{engine_root}" python3 -m error_contract.hooks_runner {arg}'
 
 
+def _without_error_contract(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Hook groups with earlier Error Contract handlers removed; empty groups are dropped."""
+    def ours(handler: dict[str, Any]) -> bool:
+        command = str(handler.get("command", ""))
+        return "error-contract-hook" in command or "error_contract.hooks_runner" in command
+
+    kept = []
+    for group in groups:
+        handlers = [h for h in group.get("hooks") or [] if not ours(h)]
+        if handlers:
+            kept.append({**group, "hooks": handlers})
+    return kept
+
+
 def install_claude_hooks(engine_root: str) -> dict[str, str]:
     """Claude Code hooks in ~/.claude/settings.json: preflight, edit marks and the Stop gate.
 
@@ -244,13 +258,7 @@ def install_claude_hooks(engine_root: str) -> dict[str, str]:
         return {"settings": str(settings), "status": "skipped: settings.json is not an object"}
     hooks = data.setdefault("hooks", {})
     for event, matcher, arg, timeout in CLAUDE_HOOK_EVENTS:
-        kept = []
-        for group in hooks.get(event) or []:
-            handlers = [h for h in group.get("hooks") or []
-                        if "error-contract-hook" not in str(h.get("command", ""))
-                        and "error_contract.hooks_runner" not in str(h.get("command", ""))]
-            if handlers:
-                kept.append({**group, "hooks": handlers})
+        kept = _without_error_contract(hooks.get(event) or [])
         ours: dict[str, Any] = {"hooks": [{"type": "command", "timeout": timeout,
                                            "command": _claude_hook_command(engine_root, arg)}]}
         if matcher:
@@ -530,9 +538,11 @@ def format_install(result: dict[str, Any]) -> str:
                     lines.append(f"    {k}: {v}")
             else:
                 lines.append(f"    {meta}")
-        lines.append("  Grok: /hooks -> reload (r) or new session")
-        lines.append("  Codex: /hooks -> review & trust Error Contract hooks once")
-        lines.append("  Claude Code: new session (hooks live in ~/.claude/settings.json)")
+        lines.extend([
+            "  Grok: /hooks -> reload (r) or new session",
+            "  Codex: /hooks -> review & trust Error Contract hooks once",
+            "  Claude Code: new session (hooks live in ~/.claude/settings.json)",
+        ])
     if result.get("antigravity"):
         lines.append("")
         lines.append("Antigravity plugin (skill + always-on rule + hooks):")

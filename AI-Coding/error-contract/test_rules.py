@@ -32,6 +32,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -102,6 +103,13 @@ class PythonRules(unittest.TestCase):
 
 
 class BraceRules(unittest.TestCase):
+    def test_comment_runs_stay_fast(self) -> None:
+        source = "try { a(); } catch (e) { " + "//" * 5000 + "\n" + "/**/" * 5000 + " x"
+        start = time.perf_counter()
+        brace(source, "javascript")
+        py("except" + " " * 20000 + "x")
+        self.assertLess(time.perf_counter() - start, 2.0)
+
     def test_js_empty_catch_forms(self) -> None:
         self.assertIn(("empty_catch", 1), brace("try { a(); } catch { }\n", "javascript"))
         self.assertIn(("empty_catch", 3), brace("try {\n  a();\n} catch (e) {\n  // ignore\n}\n", "javascript"))
@@ -208,8 +216,15 @@ class BaselineKeys(unittest.TestCase):
     def test_edited_paths_are_exact_and_relative(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            edited = ambient._edited_relative(root, ["", str(root / "src" / "app.py"), "./lib/a.py", "/elsewhere/x.py"])
+            edited = ambient._edited_relative([root], ["", str(root / "src" / "app.py"), "./lib/a.py",
+                                                      "/elsewhere/x.py", "../up.py", None])
             self.assertEqual({"src/app.py", "lib/a.py"}, edited)
+
+    def test_edited_paths_match_the_unresolved_root_too(self) -> None:
+        # Z: can resolve to a UNC share; hook paths keep the drive letter.
+        edited = ambient._edited_relative([Path("Z:/proj"), Path("//nas/share/proj")],
+                                          ["Z:/proj/a.py", "//nas/share/proj/b.py", "Y:/proj/c.py"])
+        self.assertEqual({"a.py", "b.py"}, edited)
 
 
 class Gate(unittest.TestCase):

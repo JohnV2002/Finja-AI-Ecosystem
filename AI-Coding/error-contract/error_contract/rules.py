@@ -11,6 +11,7 @@
     Per-language rule table: swallowed errors, raw output, generic throws.
 
   New in v1.6.0:
+    • Regexes are linear: no nested or overlapping quantifiers
     • Python, JavaScript/TypeScript, Java, Kotlin and C# rules in one table
     • Languages without rules are named, never reported as clean
 
@@ -54,7 +55,7 @@ def language_of(suffix: str) -> str:
 
 @dataclass(frozen=True)
 class Rule:
-    rule: str
+    name: str
     severity: str
     message: str
     suggestion: str
@@ -91,7 +92,9 @@ UNEXPECTED_999 = Rule("unexpected_999", "info", "UnexpectedError ({prefix}-999) 
 ERROR_NAME = r"(?:e|ex|exc|err|error|exception|t|throwable|cause)"
 
 # --- Python ------------------------------------------------------------------
-PY_EXCEPT = re.compile(r"^(?P<indent>\s*)except\b(?P<what>[^:#]*?)(?:\s+as\s+(?P<var>\w+))?\s*:(?P<rest>.*)$")
+# Linear on purpose: the "as name" part is split off in Python, not by backtracking.
+PY_EXCEPT = re.compile(r"^(?P<indent>\s*)except\b(?P<head>[^:#]*):(?P<rest>.*)$")
+PY_EXCEPT_AS = re.compile(r"\s+as\s+\w+\s*$")
 PY_BROAD = re.compile(r"\b(?:Base)?Exception\b")
 PY_DROP = re.compile(r"^(?:pass|\.\.\.|continue)\s*(?:#.*)?$")
 PY_SUPPRESS = re.compile(r"\bsuppress\s*\(\s*(?:[\w.]*,\s*)*(?:Base)?Exception\b")
@@ -107,13 +110,12 @@ PY_HANDLED = re.compile(
 PY_CLEANUP = re.compile(r"\b(?:close|unlink|remove|cleanup|release|disconnect|rollback|shutdown)\b", re.I)
 
 # --- brace languages (JS/TS, Java, Kotlin, C#) -------------------------------
-EMPTY_CATCH_BLOCK = re.compile(
-    r"\bcatch\b\s*(?:\([^()]*\))?\s*\{(?:\s|//[^\n]*|/\*[\s\S]*?\*/)*\}"
-)
+# Comments are stripped from a catch body before it is judged empty (no nested quantifiers).
+COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 CATCH_HEAD = re.compile(r"\bcatch\b\s*(?:\((?P<params>[^()]*)\))?\s*\{")
 JS_PROMISE_SWALLOW = re.compile(
-    r"\.catch\s*\(\s*(?:\(\s*\w*\s*\)|\w+)\s*=>\s*(?:\{\s*\}|null|undefined|void\s+0|false|\[\s*\])\s*\)"
-    r"|\.catch\s*\(\s*function\s*\w*\s*\([^)]*\)\s*\{\s*\}\s*\)"
+    r"\.catch\s*\(\s*(?:\(\s*(?:\w+\s*)?\)|\w+)\s*=>\s*(?:\{\s*\}|null|undefined|void\s+0|false|\[\s*\])\s*\)"
+    r"|\.catch\s*\(\s*function\b\s*(?:\w+\s*)?\([^)]*\)\s*\{\s*\}\s*\)"
 )
 JS_CONSOLE = re.compile(r"\bconsole\.(?:log|error|warn|debug|info)\s*\(")
 JS_CONSOLE_ERROR = re.compile(rf"\bconsole\.(?:log|error|warn)\s*\(.*\b{ERROR_NAME}\b", re.IGNORECASE)
