@@ -320,6 +320,8 @@ class ErrorEvent(unittest.TestCase):
                                          "line": 1, "message": "secret"})
         self.assertIn("unexpected field message", problems)
         self.assertIn("affected_file must be project-relative", problems)
+        line_zero = validate_error_event({"code": "DEMO-500", "fingerprint": "abc", "affected_file": "a.py", "line": 0})
+        self.assertEqual(["line must be a positive integer (the collector rejects 0)"], line_zero)
 
     def test_fingerprint_matches_the_analytics_sender(self) -> None:
         sender = HERE.parent / "analytics-contract" / "analytics_contract" / "sender_template.py"

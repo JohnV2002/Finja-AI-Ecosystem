@@ -65,6 +65,6 @@ def validate_error_event(event: dict[str, Any]) -> list[str]:
     if not affected or affected.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", affected) or ".." in affected.split("/"):
         problems.append("affected_file must be project-relative")
     line = event.get("line")
-    if not isinstance(line, int) or isinstance(line, bool) or line < 0:
-        problems.append("line must be a non-negative integer")
+    if not isinstance(line, int) or isinstance(line, bool) or line < 1:
+        problems.append("line must be a positive integer (the collector rejects 0)")
     return problems
