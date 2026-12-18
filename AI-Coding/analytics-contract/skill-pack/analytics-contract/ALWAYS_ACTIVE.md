@@ -7,6 +7,7 @@ alongside Error Contract:
 analytics-contract detect .
 analytics-contract init .      # only when analytics_contract.json is missing
 analytics-contract plan .
+analytics-contract gate .      # before saying done
 ```
 
 - Default is `analytics.enabled=false`.
@@ -21,6 +22,7 @@ analytics-contract plan .
 - Never send source, stack traces, prompts, secrets, personal data, absolute paths,
   or raw SQL by default.
 - Endpoint and authentication are runtime configuration, never committed values.
+  Each project signs with its own jcomm key (`ANALYTICS_KEY`); https off-host.
 - There is no legacy-debt baseline: the contract is the target state. Migrate old
   code deliberately; make new and changed code compliant immediately.
 

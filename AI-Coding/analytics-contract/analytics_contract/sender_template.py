@@ -6,9 +6,14 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  analytics_contract / sender_template.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.2.0
+  Version: 1.3.0
   Description: Canonical Python sender that `analytics-contract sender --lang python`
                copies into a project (standard library only).
+
+  New in v1.3.0:
+    - Requests are signed with jcomm (RFC 9421, HMAC-SHA256); key id = project id
+    - https:// off-host (custom CA via ANALYTICS_CA_FILE); http only to loopback/container names
+    - Worker thread survives every delivery error; one validator for engine, sender, collector
 
   New in v1.1.0:
     - First version, generalised from Finja's and Mistress Raccoon's senders
@@ -23,12 +28,18 @@
 # --- sender body (everything below is copied into the project) ---
 from __future__ import annotations
 
+import base64
 import hashlib
+import hmac
+import http.client
+import ipaddress
 import json
 import logging
 import math
 import os
 import re
+import secrets
+import ssl
 import sys
 import threading
 import time
@@ -55,6 +66,9 @@ from typing import Any
 #   gateway tells a person instead of trying to repair code.
 # * Delivery problems are handed to `on_failure` once per distinct reason; the host project
 #   turns them into its own Error Contract code (keep that callback a plain logger).
+# * Every batch is signed with jcomm-v1 (Communication Contract): the key id is the project id,
+#   the key is this project's own key for the collector. The collector stores events only for
+#   the project that signed them. Off-host endpoints must use https://.
 
 CONTRACT_FILE = "analytics_contract.json"
 SCHEMA_VERSION = "1.0"
@@ -75,6 +89,16 @@ ERROR_CODE = re.compile(r"^[A-Z][A-Z0-9_]*-\d+$")
 FINGERPRINT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 EVENT_NAME = re.compile(r"^[a-z][a-z0-9_.-]{0,127}$")
 PROJECT_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+JCOMM_KEY_ID = re.compile(r"^[a-z][a-z0-9-]{1,62}$")
+EXTENSION_KEY = re.compile(r"^x_[a-z][a-z0-9_]{0,62}$")
+SENSITIVE_KEY_PARTS = frozenset({
+    "email", "ip", "path", "prompt", "query", "request_id", "secret", "source", "stack", "token", "url",
+    "user", "username",
+})
+MAX_TAGS = 16
+MAX_EXTENSIONS = 8
+MIN_KEY_BYTES = 32
+MAX_AFFECTED_FILE = 512
 _FRAME = re.compile(r'File "([^"]+)", line ([1-9][0-9]*), in ([A-Za-z_<][A-Za-z0-9_<>.]{0,127})')
 _SLUG = re.compile(r"[^a-z0-9._-]+")
 _SKIPPED_PARTS = {".venv", "venv", "tests", "node_modules", "site-packages", "dist-packages"}
@@ -121,7 +145,8 @@ class AnalyticsConfig:
     enabled: bool
     project_id: str = "unknown-project"
     endpoint: str | None = None
-    token: str | None = field(default=None, repr=False)
+    key: bytes | None = field(default=None, repr=False)
+    ca_file: str | None = None
     environment: str = "production"
     version: str = "0.0.0"
     timeout_seconds: float = 0.75
@@ -156,15 +181,20 @@ class AnalyticsConfig:
         if not wanted:
             return base, None
         endpoint = str(env.get(str(analytics.get("endpoint_env") or "ANALYTICS_ENDPOINT")) or "").strip()
-        token = str(env.get(str(analytics.get("auth_token_env") or "ANALYTICS_TOKEN")) or "").strip()
-        parsed = urllib.parse.urlparse(endpoint)
-        if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
-            return base, "the analytics endpoint must be an http(s) URL without credentials"
-        if not token:
-            return base, "the analytics ingest token is missing"
+        problem = endpoint_problem(endpoint)
+        if problem:
+            return base, problem
+        if not JCOMM_KEY_ID.fullmatch(project_id):
+            return base, "project.id is not a valid jcomm key id"
+        key = decode_key(str(env.get(str(analytics.get("auth_key_env") or "ANALYTICS_KEY")) or ""))
+        if key is None:
+            return base, f"the analytics jcomm key is missing or shorter than {MIN_KEY_BYTES} bytes"
+        ca_file = str(env.get(str(analytics.get("ca_file_env") or "ANALYTICS_CA_FILE")) or "").strip() or None
+        if ca_file and not Path(ca_file).is_file():
+            return base, "ANALYTICS_CA_FILE does not point to a file"
         timeout_ms = analytics.get("timeout_ms", 750)
         return cls(
-            enabled=True, project_id=project_id, endpoint=endpoint, token=token,
+            enabled=True, project_id=project_id, endpoint=endpoint, key=key, ca_file=ca_file,
             environment=_slug(str(env.get("ANALYTICS_ENVIRONMENT") or "production")) or "production",
             version=_slug(version) or "0.0.0",
             timeout_seconds=max(0.1, float(timeout_ms) / 1000) if isinstance(timeout_ms, int) else 0.75,
@@ -172,6 +202,58 @@ class AnalyticsConfig:
             batch_size=min(MAX_BATCH_EVENTS, max(1, int(queue.get("batch_size", MAX_BATCH_EVENTS)))),
             allowed_tags=base.allowed_tags,
         ), None
+
+
+def decode_key(text: str) -> bytes | None:
+    """A base64url jcomm key (padding optional); None when it is missing or too short."""
+    text = text.strip()
+    if not text:
+        return None
+    try:
+        raw = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+    except ValueError:
+        return None
+    return raw if len(raw) >= MIN_KEY_BYTES else None
+
+
+def _local_host(host: str) -> bool:
+    """Loopback, or a single-label name (a container on the same Docker network)."""
+    if host == "localhost" or ("." not in host and ":" not in host):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def endpoint_problem(endpoint: str) -> str | None:
+    """Why an endpoint may not be used; None when it is fine (Communication Contract C7)."""
+    parsed = urllib.parse.urlparse(endpoint)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
+        return "the analytics endpoint must be an http(s) URL without credentials"
+    if parsed.scheme == "http" and not _local_host(parsed.hostname):
+        return "off-host analytics endpoints must use https:// (plain http only to loopback or a container name)"
+    return None
+
+
+# --------------------------------------------------------------------------- jcomm signing
+# Byte-for-byte the jcomm-v1 profile of the Communication Contract (RFC 9421, hmac-sha256).
+
+def jcomm_headers(method: str, url: str, body: bytes, *, key_id: str, key: bytes,
+                  now: float | None = None, nonce: str | None = None) -> dict[str, str]:
+    """Content-Digest, Signature-Input and Signature for one request; send exactly ``body``."""
+    parts = urllib.parse.urlsplit(url)
+    path, query = parts.path or "/", "?" + parts.query
+    digest = "sha-256=:" + base64.b64encode(hashlib.sha256(body).digest()).decode("ascii") + ":"
+    created = int(time.time() if now is None else now)
+    nonce = secrets.token_urlsafe(16) if nonce is None else nonce
+    params = (f'("@method" "@path" "@query" "content-digest");created={created};nonce="{nonce}";'
+              f'keyid="{key_id}";alg="hmac-sha256";tag="jcomm-v1"')
+    base = "\n".join((f'"@method": {method.upper()}', f'"@path": {path}', f'"@query": {query}',
+                      f'"content-digest": {digest}', f'"@signature-params": {params}')).encode("ascii")
+    tag = hmac.new(key, base, hashlib.sha256).digest()
+    return {"Content-Digest": digest, "Signature-Input": f"jcomm={params}",
+            "Signature": f"jcomm=:{base64.b64encode(tag).decode('ascii')}:"}
 
 
 # --------------------------------------------------------------------------- validation
@@ -197,6 +279,8 @@ def validate_event(event: Mapping[str, Any], *, allowed_tags: Iterable[str] = SA
     for key in ("schema_version", "event_id", "timestamp", "project_id", "event_name", "kind"):
         if not event.get(key):
             problems.append(f"missing {key}")
+    if not isinstance(event.get("event_id", ""), str) or len(str(event.get("event_id") or "")) > 128:
+        problems.append("event_id must be a string of at most 128 characters")
     if event.get("schema_version") != SCHEMA_VERSION:
         problems.append("schema_version must be 1.0")
     if event.get("kind") not in KINDS:
@@ -210,19 +294,29 @@ def validate_event(event: Mapping[str, Any], *, allowed_tags: Iterable[str] = SA
     module = event.get("module")
     if module is not None and (not isinstance(module, str) or len(module) > 128):
         problems.append("module must be a short string")
+    stamp = str(event.get("timestamp") or "")
+    stamp = stamp[:-1] + "+00:00" if stamp.endswith(("Z", "z")) else stamp  # Python 3.10 has no "Z"
     try:
-        if datetime.fromisoformat(str(event.get("timestamp"))).tzinfo is None:
-            problems.append("timestamp must be timezone-aware")
+        if datetime.fromisoformat(stamp[:65]).tzinfo is None or len(stamp) > 64:
+            problems.append("timestamp must be a timezone-aware ISO time of at most 64 characters")
     except ValueError:
         problems.append("timestamp is invalid")
-    value = event.get("value")
-    if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))
-                              or not math.isfinite(value)):
-        problems.append("value must be a finite number")
+    unit = event.get("unit")
+    if unit is not None and (not isinstance(unit, str) or len(unit) > 32):
+        problems.append("unit must be a string of at most 32 characters")
+    for label in ("value", "duration_ms"):
+        number = event.get(label)
+        if number is not None and (isinstance(number, bool) or not isinstance(number, (int, float))
+                                   or not math.isfinite(number)):
+            problems.append(f"{label} must be a finite number")
+        elif label == "duration_ms" and number is not None and number < 0:
+            problems.append("duration_ms must not be negative")
     tags = event.get("tags")
     if tags is not None and not isinstance(tags, Mapping):
         problems.append("tags must be an object")
     elif isinstance(tags, Mapping):
+        if len(tags) > MAX_TAGS:
+            problems.append(f"tags may contain at most {MAX_TAGS} entries")
         disallowed = set(tags) - set(allowed_tags)
         if disallowed:
             problems.append(f"tags are not allowlisted: {', '.join(sorted(disallowed))}")
@@ -230,6 +324,7 @@ def validate_event(event: Mapping[str, Any], *, allowed_tags: Iterable[str] = SA
             problem = _scalar_problem(item, f"tags.{key}")
             if problem:
                 problems.append(problem)
+    problems.extend(_extension_problems(event.get("extensions")))
     error = event.get("error")
     if event.get("kind") == "error" and not isinstance(error, Mapping):
         problems.append("error events require an error object")
@@ -244,11 +339,44 @@ def validate_event(event: Mapping[str, Any], *, allowed_tags: Iterable[str] = SA
         pure = PurePosixPath(affected)
         if not affected:
             problems.append("error.affected_file is required")
+        elif len(affected) > MAX_AFFECTED_FILE:
+            problems.append(f"error.affected_file must be at most {MAX_AFFECTED_FILE} characters")
         elif pure.is_absolute() or ":" in affected or ".." in pure.parts:
             problems.append("error.affected_file must be project-relative")
         line = error.get("line")
         if line is not None and (isinstance(line, bool) or not isinstance(line, int) or line < 1):
             problems.append("error.line must be a positive integer")
+    return problems
+
+
+def _extension_problems(extensions: Any) -> list[str]:
+    if extensions is None:
+        return []
+    if not isinstance(extensions, Mapping):
+        return ["extensions must be an object"]
+    problems = [f"extensions may contain at most {MAX_EXTENSIONS} entries"] if len(extensions) > MAX_EXTENSIONS else []
+    for key, item in extensions.items():
+        parts = {part for part in re.split(r"[^a-z0-9]+", str(key).lower()) if part}
+        if not EXTENSION_KEY.fullmatch(str(key)) or parts & SENSITIVE_KEY_PARTS:
+            problems.append(f"unsafe extension key: {key}")
+        problem = _scalar_problem(item, f"extensions.{key}")
+        if problem:
+            problems.append(problem)
+    return problems
+
+
+def validate_batch(events: Any, *, allowed_tags: Iterable[str] = SAFE_TAGS) -> list[str]:
+    """The same batch rules at producer and collector boundaries."""
+    if not isinstance(events, list) or not 1 <= len(events) <= MAX_BATCH_EVENTS:
+        return [f"event batch must contain between 1 and {MAX_BATCH_EVENTS} events"]
+    problems: list[str] = []
+    seen: set[str] = set()
+    for index, event in enumerate(events):
+        problems.extend(f"events[{index}]: {problem}" for problem in validate_event(event, allowed_tags=allowed_tags))
+        event_id = str(event.get("event_id") or "") if isinstance(event, Mapping) else ""
+        if event_id and event_id in seen:
+            problems.append(f"events[{index}]: duplicate event_id in batch")
+        seen.add(event_id)
     return problems
 
 
@@ -355,21 +483,30 @@ class ProcSampler:
 Transport = Callable[[str, bytes, dict[str, str], float], int]
 
 
-def _http_post(url: str, body: bytes, headers: dict[str, str], timeout: float) -> int:
-    request = urllib.request.Request(url, data=body, headers=headers, method="POST")
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return int(response.status)
-    except urllib.error.HTTPError as exc:
-        return int(exc.code)
+def http_transport(ca_file: str | None = None) -> Transport:
+    """POST with certificate checks (system store, or the J. Apps CA in ``ca_file``)."""
+    context = ssl.create_default_context(cafile=ca_file)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+
+    def post(url: str, body: bytes, headers: dict[str, str], timeout: float) -> int:
+        request = urllib.request.Request(url, data=body, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=timeout, context=context) as response:
+                return int(response.status)
+        except urllib.error.HTTPError as exc:
+            return int(exc.code)
+    return post
 
 
 class AnalyticsSender:
-    def __init__(self, config: AnalyticsConfig, *, root: Path, transport: Transport = _http_post,
+    def __init__(self, config: AnalyticsConfig, *, root: Path, transport: Transport | None = None,
                  sampler: ProcSampler | None = None,
                  on_failure: Callable[[dict[str, Any]], None] = lambda problem: None,
                  clock: Callable[[], float] = time.monotonic) -> None:
-        self.config, self.root, self.transport = config, Path(root), transport
+        self.config, self.root = config, Path(root)
+        if transport is None and config.enabled:
+            transport = http_transport(config.ca_file)
+        self.transport = transport
         self.on_failure, self.clock = on_failure, clock
         self.sampler = sampler if sampler is not None else (ProcSampler() if ProcSampler.supported() else None)
         self._queue: deque[dict[str, Any]] = deque()
@@ -548,11 +685,14 @@ class AnalyticsSender:
         url = self.config.events_url
         if url is None:
             return None
+        if self.transport is None or self.config.key is None:
+            return None
         body = json.dumps({"events": batch}, separators=(",", ":")).encode("utf-8")
-        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {self.config.token}"}
+        headers = {"Content-Type": "application/json",
+                   **jcomm_headers("POST", url, body, key_id=self.config.project_id, key=self.config.key)}
         try:
             return self.transport(url, body, headers, self.config.timeout_seconds)
-        except (urllib.error.URLError, OSError, ValueError):
+        except (OSError, ValueError, http.client.HTTPException):  # URLError is an OSError
             return None
 
     def start(self) -> None:
@@ -563,10 +703,16 @@ class AnalyticsSender:
         def run() -> None:
             next_sample = 0.0
             while not self._stop.wait(FLUSH_INTERVAL_SECONDS):
-                if self.clock() >= next_sample:
-                    self.sample_resources()
-                    next_sample = self.clock() + SAMPLE_INTERVAL_SECONDS
-                self.flush_once()
+                try:
+                    if self.clock() >= next_sample:
+                        self.sample_resources()
+                        next_sample = self.clock() + SAMPLE_INTERVAL_SECONDS
+                    self.flush_once()
+                # The worker must outlive any surprise; the host logs it once with its own code.
+                # error-contract: allow broad_except_unstructured worker thread must survive; on_failure reports it
+                except Exception as exc:  # noqa: BLE001
+                    self._fail({"reason": f"worker_{type(exc).__name__}", "retry": True,
+                                "message": "the analytics worker hit an unexpected error"})
 
         self._thread = threading.Thread(target=run, name="analytics-sender", daemon=True)
         self._thread.start()

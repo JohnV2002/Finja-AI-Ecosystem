@@ -1,8 +1,8 @@
-# 📊 Analytics Contract v1.2.0
+# 📊 Analytics Contract v1.3.0
 
 *Observe every project. Depend on nothing.*
 
-[![Version](https://img.shields.io/badge/version-1.2.0-blue.svg)](../../README.md)
+[![Version](https://img.shields.io/badge/version-1.3.0-blue.svg)](../../README.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-yellow.svg)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](../../LICENSE)
 
@@ -65,6 +65,27 @@ pipeline, external-service and rendering boundaries.
 - Source, stack traces, absolute paths, secrets, prompts, personal data and raw
   SQL are excluded by default.
 
+## Who May Write (v1.3.0)
+
+Every batch is signed with **jcomm** (Communication Contract: RFC 9421,
+HMAC-SHA256). Each project has its own key for the collector, kept in OpenBao
+(`comm/analytics-collector`) and handed to the project at runtime as
+`ANALYTICS_KEY` (base64url, at least 32 bytes). The key id is the project id from
+`analytics_contract.json`; the collector stores a batch only when every event
+names the project that signed it. The old shared bearer token
+(`auth_token_env`) is gone: `validate` and `gate` report it.
+
+- Off-host endpoints must use `https://`. Plain `http://` is accepted only for
+  loopback or a single-label container name on the same Docker network.
+  `ANALYTICS_CA_FILE` names the J. Apps CA when the collector's certificate
+  comes from the internal PKI.
+- The sender survives every delivery problem: transport errors, broken
+  responses and surprises in its own worker thread are reported once through
+  `on_failure` and retried with the same `event_id`.
+- **One rule:** the engine's `validate-event`, every generated sender and the
+  collector decide each event the same way (the engine runs the template's
+  validator; the collector's tests compare model and sender case by case).
+
 ## Stable API 1.0
 
 The fixed protocol lives in:
@@ -84,7 +105,12 @@ analytics-contract detect .
 analytics-contract init .
 analytics-contract plan .
 analytics-contract validate .
+analytics-contract gate .        # contract rules + sender drift; exit 1 on problems
 ```
+
+`gate` also finds every copied sender in the project (any file defining
+`AnalyticsSender`) and fails when it differs from this version's template:
+regenerate it with `analytics-contract sender --force` instead of editing it.
 
 `init` creates `analytics_contract.json` without overwriting an existing human
 configuration unless `--force` is explicitly passed.
@@ -121,8 +147,22 @@ See [`INSTALL.md`](INSTALL.md) for Codex, Grok and Claude setup.
 | `skill-pack/` | Agent rules for automatic planning and instrumentation |
 | `scripts/` | Windows and Unix installation |
 | `test_analytics_contract.py` | Cross-language and safety regressions |
+| `test_sender_and_flare.py` | Sender (jcomm signing, TLS rule, worker), drift, gate, Flare block |
 
 ## Version History
+
+### v1.3.0
+
+- Senders sign with jcomm, one key per project (`ANALYTICS_KEY`); the shared
+  bearer token is gone. Off-host endpoints need `https://` (`ANALYTICS_CA_FILE`
+  for the internal CA).
+- The sender's worker survives broken responses (`http.client.HTTPException`)
+  and any surprise in its loop.
+- One validator: the engine uses the template's rules (module, unit, timestamps,
+  numbers, extensions, `line ≥ 1`, `affected_file` ≤ 512) exactly like the
+  collector.
+- `analytics-contract gate`: contract rules plus drift of copied senders.
+- CI workflow `.github/workflows/analytics-contract.yml`.
 
 ### v1.2.0
 

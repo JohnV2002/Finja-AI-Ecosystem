@@ -1,7 +1,7 @@
-# Analytics Contract v1.2.0 — Install Guide
+# Analytics Contract v1.3.0 — Install Guide
 
 **Project:** J. Apps - AI-Coding Tooling
-**Version:** 1.2.0
+**Version:** 1.3.0
 
 From this module:
 
@@ -30,8 +30,9 @@ analytics-contract init .
 analytics-contract validate .
 ```
 
-Do not commit real collector IPs or tokens. Configure them through
-`ANALYTICS_ENDPOINT` and `ANALYTICS_TOKEN` at runtime.
+Do not commit real collector addresses or keys. Configure them at runtime:
+`ANALYTICS_ENDPOINT` (https off-host), `ANALYTICS_KEY` (the project's own jcomm
+key from OpenBao) and, for the internal PKI, `ANALYTICS_CA_FILE`.
 
 ## License
 
