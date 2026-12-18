@@ -6,8 +6,11 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  crypto_contract / cli.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.7.0
+  Version: 0.8.0
   Description: CLI for detect, init, validate, scan, secrets, gate, plan and preflight.
+
+  New in v0.8.0:
+    - plan and preflight name the vetted library per detected language
 
   New in v0.1.0:
     - All commands; secret values are never printed
@@ -32,7 +35,7 @@ from .contract import PROFILE, lifecycle_open, load_contract, open_items, valida
 from .detect import detect_project
 from .install_skills import install_skills
 from .models import BLOCKING, Finding, SecretFinding
-from .scanner import changed_files, scan_project
+from .scanner import changed_files, library_advice, scan_project
 from .secrets_scan import FAILING, scan_secrets
 
 
@@ -163,7 +166,7 @@ def cmd_plan(args: argparse.Namespace) -> int:
         steps.append(f"{rule} x{count} ({sample.severity}): {sample.title}. {sample.fix}")
     if profile.env_files:
         steps.append("Run 'crypto-contract secrets .' and replace weak or reused values with generated ones.")
-    steps.append("Use jcrypto for all new crypto; never call primitives directly.")
+    steps.extend(library_advice(profile.languages))
     for number, step in enumerate(steps, start=1):
         print(f"{number}. {step}")
     return 0
@@ -202,8 +205,9 @@ def cmd_preflight(args: argparse.Namespace) -> int:
         f"- Scan: {_summary(findings)}",
         "- Secrets: " + (", ".join(f"{n} {v}" for v, n in sorted(bad_secrets.items())) or "no failing verdicts"),
         "",
-        "Rules: use jcrypto only; no custom crypto; OS randomness only; no secrets in code;",
+        "Rules: no custom crypto; OS randomness only; no secrets in code;",
         "TLS 1.3 + X25519MLKEM768; customer data encrypted per data store; values never logged.",
+        *(f"- {line}" for line in library_advice(profile.languages)),
     ]
     text = "\n".join(lines)
     print(text)

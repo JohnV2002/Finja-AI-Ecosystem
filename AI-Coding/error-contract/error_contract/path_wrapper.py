@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  error_contract/path_wrapper.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.6.0
+  Version: 1.6.1
   Description:
     Install global error-contract PATH shim (Windows .cmd / Unix shell).
 

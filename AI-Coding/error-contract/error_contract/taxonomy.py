@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  error_contract/taxonomy.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.6.0
+  Version: 1.6.1
   Description:
     Parse Finja-style exceptions.py, propose free codes, Finja reference taxonomy.
 

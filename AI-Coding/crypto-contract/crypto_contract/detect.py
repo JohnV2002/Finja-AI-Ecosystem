@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  crypto_contract / detect.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.7.0
+  Version: 0.8.0
   Description: Detect languages, crypto libraries, data-store hints and env files.
 
   New in v0.1.0:

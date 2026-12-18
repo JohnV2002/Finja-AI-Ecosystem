@@ -1,8 +1,9 @@
-# Communication Contract 0.6.0 — Signed, declared service-to-service calls
+# Communication Contract 0.7.0 — Signed, declared service-to-service calls
 
 **Project:** J. Apps - AI-Coding Tooling · **Module:** communication-contract · **Author:** J. Apps (JohnV2002 / Sodakiller1)  
-**Version:** 0.6.0  
+**Version:** 0.7.0  
 **Description:** How J. Apps services talk to each other: declared actions, one key per caller, RFC 9421 signed requests, strict JSON Schemas, size limits, permissions and replay protection.  
+**New in 0.7.0:** Phase 6 inspection fixes. jcomm refuses JSON nested deeper than 33 levels before parsing (was a `RecursionError`), `NaN`/`Infinity`, dot segments (`/x/..`) and targets without a leading slash; `uniqueItems` compares by JSON equality. Scan rules for Java, Kotlin, C#, Go and PHP (routes, fail-open checks, identity headers, Bearer and API-key calls), identity taken from body fields, files that answer 401/403 count as authenticated, `X-Request-Id`-style headers are not identities. CM-DRIFT-001: vendored jcomm copies must match this runtime (headers ignored). Agent hooks: edited files are remembered, the Stop gate blocks a turn on critical/high findings, contract problems or drift (Claude Code, Codex, Grok).  
 **New in 0.6.0:** endpoint control (C12): `listen` ports with a scope, `serves[].port`, `calls[].endpoint_env`, jcomm `check_bind` / `call_endpoint` (COMM-110), compose scan CM-PORT-001/002. Analytics (C13): `Receiver(observer=...)` and `call_event` produce Analytics Contract events for verdicts, refusals and latency.  
 **New in 0.5.0:** `install-skills` also serves Antigravity (global plugin with skill and always-on rule); Grok, Kimi and Antigravity are default engines, apps that are not installed are skipped.  
 **New in 0.4.0:** caller keys live in OpenBao (`keys.provider = openbao`, `bao_path = comm/<service>`); `scripts/comm-keys.sh` creates, rotates and pipes them to the hosts without ever showing them. `init` now writes `openbao`.  
@@ -176,12 +177,18 @@ themselves can render the same path at start with a read-only AppRole instead.
 |------|----------|-------|
 | CM-AUTH-001 | high | state-changing route in a file without any caller authentication |
 | CM-AUTH-003 | high | auth skipped when no credential is configured (fails open) |
-| CM-ID-001 | high | caller identity read from an `X-...-Id` style header |
+| CM-ID-001 | high | caller identity read from an `X-...-Id` style header or a body field (`service`, `caller`) |
 | CM-SCHEMA-001 | medium | request body read without a schema |
 | CM-TLS-001 | medium | `http://` to a host that is not local |
-| CM-SIG-001 | medium | service call with a static Bearer token |
+| CM-SIG-001 | medium | service call with a static Bearer token or `X-Api-Key` header |
+| CM-DRIFT-001 | high | a vendored jcomm copy (Python package or `JcommSigner.java`) differs from this runtime |
 | CM-PORT-001 | high | compose file publishes a port that `listen` does not declare |
 | CM-PORT-002 | high | compose file publishes a port wider than its scope (`loopback` not on `127.0.0.1`, `container_network` in `ports`) |
+
+Code rules cover Python, JS/TS, Java, Kotlin, C#, Go and PHP. Since 0.7.0 `install-skills`
+also merges a PostToolUse and a Stop hook (`python -m communication_contract.hooks_runner`):
+the Stop gate checks the files edited in the turn and blocks on critical/high findings,
+contract problems or jcomm drift; three blocks without a new edit let the agent stop.
 
 Contract-level checks: CM-SIZE-001 (`max_bytes`), CM-SHARED-001 (service ids),
 CM-LINK-001 (declared actions), CM-PORT-003 (served actions on a declared port),
@@ -196,7 +203,8 @@ CM-ENDPOINT-001 (`endpoint_env` per call). Inline allow, reason required:
 4. ✅ 0.4.0 keys in OpenBao, `comm-keys.sh`.
 5. ✅ Pilot live 2026-12-17: MSR plugins sign, the MSR bot checks with jcomm, one key per plugin.
 6. ✅ 0.6.0 endpoint control and analytics events.
-7. Every other link when its project is worked on (no legacy baseline).
+7. ✅ 0.7.0 Phase 6 inspection: jcomm hardening, rules for more languages, drift check, hooks.
+8. Every other link when its project is worked on (no legacy baseline).
 
 ## License
 

@@ -1,8 +1,9 @@
-# Communication Contract 0.6.0 — Design
+# Communication Contract 0.7.0 — Design
 
 **Project:** J. Apps - AI-Coding Tooling · **Module:** communication-contract · **Author:** J. Apps (JohnV2002 / Sodakiller1)  
-**Version:** 0.6.0  
+**Version:** 0.7.0  
 **Description:** How J. Apps services talk to each other: declared links, service identities, signed requests, schemas, size limits, permissions and replay protection.  
+**New in 0.7.0:** jcomm hardening, scan rules for more languages, CM-DRIFT-001, agent hooks (Phase 6 inspection).  
 **New in 0.6.0:** C12 endpoint control and C13 analytics events.  
 **New in 0.2.0:** decisions recorded, engine and jcomm runtime shipped (see README).  
 **New in 0.1.0:** first design draft (Security Era phase 5), inventory of today's links.  
@@ -162,7 +163,8 @@ fire-and-forget and low risk).
 4. ✅ 0.4.0 — keys in OpenBao (`secret/comm/<receiver>`), made and piped by `scripts/comm-keys.sh`.
 5. ✅ Pilot link live 2026-12-17 (MSR plugins → MSR bot).
 6. ✅ 0.6.0 — endpoint control (C12) and analytics events (C13).
-7. Every other link when its project is worked on — the same
+7. ✅ 0.7.0 — Phase 6 inspection: jcomm hardening, more languages, drift check, hooks.
+8. Every other link when its project is worked on — the same
    "no legacy baseline, migrate when touched" rule as the Crypto Contract.
 
 ## License

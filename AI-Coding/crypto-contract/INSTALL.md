@@ -1,7 +1,7 @@
-# Crypto Contract v0.7.0 — Install Guide
+# Crypto Contract v0.8.0 — Install Guide
 
 **Project:** J. Apps - AI-Coding Tooling
-**Version:** 0.7.0
+**Version:** 0.8.0
 
 From this module, in a normal PowerShell window (agent apps may redirect their
 AppData writes into a private sandbox, so Kimi would not see them):
@@ -18,12 +18,15 @@ installed are skipped. Pick some with `-Engines claude,codex`. The script
 3. installs the skill and the always-active block (`CLAUDE.md`, Codex/Grok `AGENTS.md`,
    Antigravity plugin, Kimi skill folder). Error, GitHub and Analytics Contract install
    their own Kimi and Antigravity copies.
+4. merges the crypto gate hooks (PostToolUse marks edited files, Stop blocks the turn on
+   critical/high findings in them) into `~/.claude/settings.json`, `~/.codex/hooks.json` and
+   `~/.grok/hooks/crypto-contract.json`. Other hooks in those files stay.
 
 ## Activate
 
 | Agent | What to do after installing |
 |-------|-----------------------------|
-| Claude Code | Start a new session; the rules sit in `~/.claude/CLAUDE.md`, the skill in `~/.claude/skills`. |
+| Claude Code | Start a new session; the rules sit in `~/.claude/CLAUDE.md`, the skill in `~/.claude/skills`, the hooks in `~/.claude/settings.json`. |
 | Codex | Start a new task; rules in `~/.codex/AGENTS.md`. Trust changed hooks once via `/hooks`. |
 | Kimi Desktop | Quit and restart the app. Kimi loads skills by description; it has no global rules file, so paste `skill-pack/crypto-contract/ALWAYS_ACTIVE.md` into Kimi's custom instructions if it should always apply. |
 | Grok | Reload hooks or start a new session. |

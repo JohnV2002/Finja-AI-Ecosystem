@@ -6,9 +6,12 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  jcomm / schema.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.6.0
+  Version: 0.7.0
   Description: Strict validator for the JSON Schema subset the contract
                allows (rule C5). Errors name the field, never the value.
+
+  New in v0.7.0:
+    - nesting_depth; uniqueItems compares by JSON equality
 
   New in v0.3.0:
     - validator split per JSON type (same behaviour, lower complexity)
@@ -106,8 +109,35 @@ def _equal(value: Any, expected: Any) -> bool:
     return value == expected and isinstance(value, bool) == isinstance(expected, bool)
 
 
+def _canonical(value: Any) -> Any:
+    """JSON equality: key order does not matter, 1 equals 1.0, true is not 1."""
+    if isinstance(value, bool) or value is None or isinstance(value, str):
+        return (type(value).__name__, value)
+    if isinstance(value, (int, float)):
+        return ("number", float(value) if isinstance(value, float) and not value.is_integer() else int(value))
+    if isinstance(value, list):
+        return ("array", tuple(_canonical(item) for item in value))
+    return ("object", tuple(sorted((key, _canonical(item)) for key, item in value.items())))
+
+
 def _distinct(items: list[Any]) -> bool:
-    return len({repr(item) for item in items}) == len(items)
+    return len({_canonical(item) for item in items}) == len(items)
+
+
+_JSON_STRING = re.compile(rb'"(?:[^"\\]|\\.)*"', re.DOTALL)
+_BRACKET = re.compile(rb"[\[\]{}]")
+
+
+def nesting_depth(body: bytes) -> int:
+    """Deepest array/object nesting of a JSON text, without parsing it (strings are skipped)."""
+    depth = deepest = 0
+    for match in _BRACKET.finditer(_JSON_STRING.sub(b"", body)):
+        if match.group() in (b"[", b"{"):
+            depth += 1
+            deepest = max(deepest, depth)
+        else:
+            depth -= 1
+    return deepest
 
 
 # keyword -> "is broken" test, per JSON type.

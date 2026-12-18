@@ -2,7 +2,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / scripts/install.ps1
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.7.0
+# Version: 0.8.0
 # Description: Install Crypto Contract (engine copy, CLI, skills, rules) for the selected agents.
 # New in v0.7.0: Antigravity and Grok by default; Kimi gets the other contracts from their own installers.
 # New in v0.1.0: Engines selectable; Kimi Desktop gets Crypto, Error and GitHub Contract skills.

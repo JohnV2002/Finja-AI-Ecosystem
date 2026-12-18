@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  tests / test_fisholot.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.7.0
+  Version: 0.8.0
   Description: Tests for Sir Fisholot's mixer and feeder (fake devices, no pool writes).
 
   New in v0.5.0:
