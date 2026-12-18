@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  error_contract/cli.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.6.0
+  Version: 1.6.1
   Description:
     Command-line interface: resolve, scan, ledger, reserve, install-skills, gate.
 

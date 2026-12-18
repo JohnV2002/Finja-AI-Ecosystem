@@ -3,7 +3,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/trust-vm/setup-backup.sh
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.7.0
+# Version: 0.8.0
 # Description: Daily OpenBao raft snapshot, pushed write-only to an off-site host.
 # New in v0.1.0: bao-backup system user, snapshot-only token, rrsync -wo target, systemd timer.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.

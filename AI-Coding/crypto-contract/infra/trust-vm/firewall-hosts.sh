@@ -3,7 +3,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/trust-vm/firewall-hosts.sh
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.7.0
+# Version: 0.8.0
 # Description: Narrows the trust VM's ufw rules from "whole LAN" to named hosts,
 #   with an automatic rollback unless the change is confirmed.
 # New in v0.5.0: first version. SSH and the OpenBao API (8200) only from listed

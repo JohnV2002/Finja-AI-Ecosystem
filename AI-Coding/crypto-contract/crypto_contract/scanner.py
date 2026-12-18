@@ -6,8 +6,11 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  crypto_contract / scanner.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.7.0
+  Version: 0.8.0
   Description: Source scanner applying rules, inline allows and contract exceptions.
+
+  New in v0.8.0:
+    - Test files: only private keys and provider tokens block; fixes name the library per language
 
   New in v0.1.0:
     - File walking, per-line rules, reasoned allows/exceptions, changed-file mode
@@ -104,6 +107,65 @@ def _matches(rule: Rule, line: str) -> bool:
     return True
 
 
+# Test code holds fixtures on purpose: there only real key material and provider tokens block.
+_TEST_DIRS = frozenset({"test", "tests", "__tests__", "spec", "specs", "testdata", "fixtures", "src/test"})
+_TEST_NAME = re.compile(
+    r"^(?:test_.*\.py|.*_test\.(?:py|go)|.*\.(?:test|spec)\.[cm]?[jt]sx?|.*Tests?\.(?:java|kt|cs|php)|conftest\.py)$")
+STILL_BLOCKING_IN_TESTS = frozenset({"CC-KEY-001", "CC-KEY-003"})
+TEST_SEVERITY = "low"
+
+# jcrypto is Python only so far; other languages get the vetted library with the same profile.
+LANGUAGE_HINTS = {
+    (".java", ".kt", ".kts"): "Java/Kotlin: Google Tink (AES256_GCM AEAD), Bouncy Castle Argon2id, SecureRandom, "
+                              "MessageDigest.isEqual.",
+    (".cs",): "C#: System.Security.Cryptography.AesGcm, libsodium (NSec) for Argon2id, RandomNumberGenerator, "
+              "CryptographicOperations.FixedTimeEquals.",
+    (".php",): "PHP: libsodium (sodium_crypto_aead_*), password_hash(PASSWORD_ARGON2ID), random_bytes, hash_equals.",
+    (".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx"): "JS/TS: node:crypto aes-256-gcm or WebCrypto, crypto.randomBytes, "
+                                                    "crypto.timingSafeEqual, the argon2 package for passwords.",
+    (".go",): "Go: crypto/aes + cipher.NewGCM, golang.org/x/crypto/argon2, crypto/rand, "
+              "subtle.ConstantTimeCompare.",
+}
+
+
+_LANGUAGE_SUFFIX = {"javascript": ".js", "typescript": ".ts", "java": ".java", "kotlin": ".kt",
+                    "csharp": ".cs", "go": ".go", "php": ".php"}
+
+
+def library_advice(languages: Iterable[str]) -> list[str]:
+    """Which vetted library each detected language uses for the profile."""
+    advice = []
+    if "python" in languages:
+        advice.append("Python: use jcrypto for all new crypto; never call primitives directly.")
+    seen = set()
+    for language in languages:
+        suffix = _LANGUAGE_SUFFIX.get(language)
+        hint = next((h for s, h in LANGUAGE_HINTS.items() if suffix in s), None) if suffix else None
+        if hint and hint not in seen:
+            seen.add(hint)
+            advice.append(f"jcrypto has no {language} runtime yet. {hint} Same profile: AES-256-GCM, Argon2id, "
+                          "OS randomness, constant-time compares.")
+    if not advice:
+        advice.append("Use jcrypto (Python) or the vetted library of your language; never write custom crypto.")
+    return advice
+
+
+def is_test_path(rel: str) -> bool:
+    parts = rel.split("/")
+    folders = set(parts[:-1]) | {"/".join(parts[i:i + 2]) for i in range(len(parts) - 1)}
+    return bool(folders & _TEST_DIRS) or bool(_TEST_NAME.match(parts[-1]))
+
+
+def language_fix(fix: str, suffix: str) -> str:
+    """Rule advice for the file's language: jcrypto names are Python only."""
+    if suffix == ".py" or "jcrypto" not in fix:
+        return fix
+    for suffixes, hint in LANGUAGE_HINTS.items():
+        if suffix in suffixes:
+            return f"{fix} (jcrypto is Python only; {hint})"
+    return fix
+
+
 def _snippet(rule: Rule, line: str) -> str:
     if rule.redact:
         return "[redacted]"
@@ -119,6 +181,8 @@ def scan_file(path: Path, root: Path, rules: Iterable[Rule] = RULES) -> list[Fin
     except OSError:
         return []
     rel = path.relative_to(root).as_posix()
+    in_tests = is_test_path(rel)
+    suffix = path.suffix.lower()
     active = [rule for rule in rules if _rule_applies(rule, path)]
     findings: list[Finding] = []
     lines = text.splitlines()
@@ -132,7 +196,12 @@ def scan_file(path: Path, root: Path, rules: Iterable[Rule] = RULES) -> list[Fin
         for rule in active:
             if rule.id in allowed or not _matches(rule, line):
                 continue
-            findings.append(Finding(rule.id, rule.severity, rel, number, rule.title, rule.fix, _snippet(rule, line)))
+            severity = rule.severity
+            if in_tests and rule.id not in STILL_BLOCKING_IN_TESTS and SEVERITY_ORDER[severity] > SEVERITY_ORDER[
+                    TEST_SEVERITY]:
+                severity = TEST_SEVERITY
+            findings.append(Finding(rule.id, severity, rel, number, rule.title, language_fix(rule.fix, suffix),
+                                    _snippet(rule, line)))
     return findings
 
 

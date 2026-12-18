@@ -10,7 +10,8 @@ crypto-contract plan .
 crypto-contract gate .      # before saying done
 ```
 
-- No custom crypto. Projects call `jcrypto` (profile `pq-hybrid-2026`).
+- No custom crypto. Python projects call `jcrypto` (profile `pq-hybrid-2026`); other
+  languages use the vetted library `plan` names (Tink, libsodium, node:crypto, Go x/crypto).
 - Hybrid post-quantum: X25519 + ML-KEM-768 for key exchange and sealing,
   Ed25519 + ML-DSA-65 for signatures, AES-256-GCM for data, Argon2id for passwords.
 - Randomness comes from the OS only. Never MD5/SHA-1 for security, never ECB,
@@ -21,4 +22,5 @@ crypto-contract gate .      # before saying done
   same for each data store's lifecycle (retention, erasure, backup age) and
   record it in `crypto_contract.json`; never invent it.
 - Exceptions require a written reason. No legacy baseline: new and changed
-  code complies immediately.
+  code complies immediately. A Stop hook runs the gate on the files you edited;
+  treat its block as mandatory.

@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  test_antigravity.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.6.0
+  Version: 1.6.1
   Description:
     Kimi and Antigravity installs, Antigravity hook payloads.
 
@@ -59,6 +59,23 @@ class Install(unittest.TestCase):
                 result = inst.install_skills(engines=["kimi", "antigravity"], install_rules=False)
             self.assertEqual(["antigravity", "kimi"], result["skipped"])
             self.assertFalse((home / ".gemini").exists())
+
+    def test_codex_reinstall_keeps_other_contract_hooks(self) -> None:
+        # Crypto Contract adds its own handlers to ~/.codex/hooks.json; a reinstall must keep them.
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            crypto = {"type": "command", "command": "python -m crypto_contract.hooks_runner stop"}
+            with patch.object(inst, "_home", lambda: home):
+                inst.install_codex_hooks(str(home / "engine"))
+                hooks_file = home / ".codex" / "hooks.json"
+                data = json.loads(hooks_file.read_text(encoding="utf-8"))
+                data["hooks"]["Stop"].append({"hooks": [crypto]})
+                hooks_file.write_text(json.dumps(data), encoding="utf-8")
+                inst.install_codex_hooks(str(home / "engine"))
+            stop = json.loads(hooks_file.read_text(encoding="utf-8"))["hooks"]["Stop"]
+            commands = [h["command"] for group in stop for h in group["hooks"]]
+            self.assertIn(crypto["command"], commands)
+            self.assertEqual(1, sum("error-contract" in c for c in commands))
 
     def test_unknown_engine(self) -> None:
         with self.assertRaises(ValueError):

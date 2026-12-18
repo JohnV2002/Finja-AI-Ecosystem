@@ -2,7 +2,7 @@
  * Project: J. Apps - AI-Coding Tooling
  * Module: jcomm (Java) / JcommSigner.java
  * Author: J. Apps (JohnV2002 / Sodakiller1)
- * Version: 0.6.0
+ * Version: 0.7.0
  * Description: Caller side of the jcomm-v1 profile: RFC 9421 HMAC-SHA256 request signatures
  *              with an RFC 9530 Content-Digest. JDK only; copy this file into the calling project.
  * New in v0.3.0: First version (reproduces the Python test vector).

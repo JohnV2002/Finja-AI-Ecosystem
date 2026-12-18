@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  runtime/python/tests / test_jcomm.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.6.0
+  Version: 0.7.0
   Description: Tests for jcomm: RFC 9421 vector, tampering, replay,
                permissions, schemas, key loading, endpoint control and
                analytics events.
@@ -42,6 +42,7 @@ from jcomm import (  # noqa: E402
     Action, EndpointNotDeclared, Receiver, Refusal, ReplayCache, SchemaError, call_endpoint, call_event,
     check_bind, check_supported, env_keys, sign_request, validate, verify_request,
 )
+from jcomm.schema import nesting_depth
 
 # The Analytics Contract's own validator checks the events when the sibling module is present.
 ANALYTICS = Path(__file__).resolve().parents[4] / "analytics-contract"
@@ -304,6 +305,53 @@ class ReceiverFlow(unittest.TestCase):
                  "callers": ["b-c"]}]}), encoding="utf-8")
             with self.assertRaises(ValueError):
                 Receiver.from_contract(tmp, {})
+
+
+class Hardening(unittest.TestCase):
+    """0.7.0: hostile bodies and targets are refusals, never crashes (Phase 6 inspection)."""
+
+    def receiver(self, schema) -> Receiver:
+        action = Action("x.v1", "POST", "/v1/x", schema, 1_048_576, frozenset({"msr-velocity"}))
+        param = Action("x.get.v1", "GET", "/v1/x/{id}", None, 0, frozenset({"msr-velocity"}),
+                       {"type": "object", "additionalProperties": False,
+                        "properties": {"id": {"type": "string", "maxLength": 8}}})
+        return Receiver([action, param], {"msr-velocity": KEY})
+
+    def post(self, body: bytes, schema=None) -> Refusal:
+        schema = schema if schema is not None else {"type": "object"}
+        return refusal(self.receiver(schema), "POST", "/v1/x", signed(body, target="/v1/x"), body)
+
+    def test_deep_nesting_is_refused_before_parsing(self) -> None:
+        for depth in (40, 5000, 200_000):
+            body = b'{"d":' + b"[" * depth + b"]" * depth + b"}"
+            with self.subTest(depth=depth):
+                self.assertEqual("schema", self.post(body).reason)
+
+    def test_brackets_inside_strings_do_not_count(self) -> None:
+        body = b'{"d":"' + b"[" * 500 + b'\\"' + b'"}'
+        accepted = self.receiver({"type": "object"}).check("POST", "/v1/x", signed(body, target="/v1/x"), body, now=NOW)
+        self.assertEqual("msr-velocity", accepted.caller)
+        self.assertEqual(1, nesting_depth(b'{"s":"[[[[\\"]]]"}'))
+
+    def test_nan_and_infinity_are_not_json(self) -> None:
+        for literal in (b"NaN", b"Infinity", b"-Infinity"):
+            with self.subTest(literal=literal):
+                self.assertEqual("schema", self.post(b'{"d":' + literal + b"}").reason)
+
+    def test_unique_items_use_json_equality(self) -> None:
+        schema = {"type": "object", "properties": {"d": {"type": "array", "uniqueItems": True}}}
+        for body in (b'{"d":[{"a":1,"b":2},{"b":2,"a":1}]}', b'{"d":[1,1.0]}'):
+            with self.subTest(body=body):
+                self.assertEqual("schema", self.post(body, schema).reason)
+        ok = b'{"d":[1,true,"1",1.5]}'
+        accepted = self.receiver(schema).check("POST", "/v1/x", signed(ok, target="/v1/x"), ok, now=NOW)
+        self.assertEqual([1, True, "1", 1.5], accepted.data["d"])
+
+    def test_dot_segments_and_relative_targets_are_unknown_actions(self) -> None:
+        for target in ("/v1/x/..", "/v1/x/.", "/v1/./x", "v1/x", "*"):
+            with self.subTest(target=target):
+                self.assertEqual("unknown-action",
+                                 refusal(self.receiver({"type": "object"}), "GET", target, {}, b"").reason)
 
 
 class Keys(unittest.TestCase):

@@ -1,8 +1,8 @@
-# Error Contract v1.6.0
+# Error Contract v1.6.1
 
 *If it can fail, it gets a real name.*
 
-[![Version](https://img.shields.io/badge/version-1.6.0-blue.svg)](../../README.md)
+[![Version](https://img.shields.io/badge/version-1.6.1-blue.svg)](../../README.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-yellow.svg)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](../../LICENSE)
 
@@ -250,6 +250,10 @@ do not receive an error namespace, local state folder or automatic stop gate.
 ---
 
 ## 📋 Version History
+
+### v1.6.1
+
+- Codex `hooks.json` is always merged on reinstall, so handlers of other contracts (Crypto Contract 0.8.0) stay.
 
 ### v1.6.0
 
