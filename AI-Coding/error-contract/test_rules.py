@@ -222,8 +222,10 @@ class BaselineKeys(unittest.TestCase):
 
     def test_edited_paths_match_the_unresolved_root_too(self) -> None:
         # Z: can resolve to a UNC share; hook paths keep the drive letter.
-        edited = ambient._edited_relative([Path("Z:/proj"), Path("//nas/share/proj")],
-                                          ["Z:/proj/a.py", "//nas/share/proj/b.py", "Y:/proj/c.py"])
+        # github-contract: allow private_path fixture drive and share roots for path matching
+        roots = [Path("Z:/proj"), Path("//nas/share/proj")]
+        # github-contract: allow private_path fixture drive and share paths for path matching
+        edited = ambient._edited_relative(roots, ["Z:/proj/a.py", "//nas/share/proj/b.py", "Y:/proj/c.py"])
         self.assertEqual({"a.py", "b.py"}, edited)
 
 
