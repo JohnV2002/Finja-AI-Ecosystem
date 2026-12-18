@@ -332,7 +332,7 @@ def _project_exemption(root: Path) -> dict[str, Any] | None:
         return None
 
     section = re.search(
-        r"(?ms)^\s*\[tool\.error-contract\]\s*$\n(.*?)(?=^\s*\[|\Z)",
+        r"(?ms)^\s*\[tool\.error-contract\]\s*$\n(.*?)(?=(?:^\s*\[)|\Z)",
         text,
     )
     if not section or not re.search(

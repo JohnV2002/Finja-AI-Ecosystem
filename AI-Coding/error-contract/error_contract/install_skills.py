@@ -136,7 +136,7 @@ def upsert_marked_section(path: Path, block: str) -> str:
 
     # Legacy section without markers (first install from older pointer)
     legacy = re.compile(
-        r"(?ms)^## Error Contract \(global\).*?(?=^## |\Z)"
+        r"(?ms)^## Error Contract \(global\).*?(?=(?:^## )|\Z)"
     )
     if legacy.search(text):
         new_text = legacy.sub(_repl, text)

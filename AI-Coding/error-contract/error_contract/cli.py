@@ -572,9 +572,8 @@ def cmd_preflight(args: argparse.Namespace) -> int:
         _print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
     else:
         _print(format_preflight(result))
-    if not result.get("is_code_project"):
-        return 0
-    return 0 if result.get("status") in {"known", "needs_onboard", "exempt", "skip"} else 0
+    # Preflight informs; it never fails a session start, whatever the status.
+    return 0
 
 
 def cmd_gate(args: argparse.Namespace) -> int:
