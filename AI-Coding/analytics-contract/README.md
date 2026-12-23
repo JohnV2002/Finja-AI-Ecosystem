@@ -1,8 +1,8 @@
-# 📊 Analytics Contract v1.3.0
+# 📊 Analytics Contract v1.4.0
 
 *Observe every project. Depend on nothing.*
 
-[![Version](https://img.shields.io/badge/version-1.3.0-blue.svg)](../../README.md)
+[![Version](https://img.shields.io/badge/version-1.4.0-blue.svg)](../../README.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-yellow.svg)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](../../LICENSE)
 
@@ -65,7 +65,7 @@ pipeline, external-service and rendering boundaries.
 - Source, stack traces, absolute paths, secrets, prompts, personal data and raw
   SQL are excluded by default.
 
-## Who May Write (v1.3.0)
+## Who May Write (v1.4.0)
 
 Every batch is signed with **jcomm** (Communication Contract: RFC 9421,
 HMAC-SHA256). Each project has its own key for the collector, kept in OpenBao
@@ -150,6 +150,10 @@ See [`INSTALL.md`](INSTALL.md) for Codex, Grok and Claude setup.
 | `test_sender_and_flare.py` | Sender (jcomm signing, TLS rule, worker), drift, gate, Flare block |
 
 ## Version History
+
+### v1.4.0
+
+- `install-skills` also serves ZCode (Z.ai): skill in `~/.zcode/skills` and rules in `~/.zcode/AGENTS.md`.
 
 ### v1.3.0
 

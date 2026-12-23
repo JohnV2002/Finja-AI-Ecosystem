@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  github-contract / manifests
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.4.1
+  Version: 1.5.0
   Description: Package versions in build manifests (pyproject, Cargo,
                package.json, Gradle) for the module-wide version check.
 

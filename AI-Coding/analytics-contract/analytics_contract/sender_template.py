@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  analytics_contract / sender_template.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.3.0
+  Version: 1.4.0
   Description: Canonical Python sender that `analytics-contract sender --lang python`
                copies into a project (standard library only).
 

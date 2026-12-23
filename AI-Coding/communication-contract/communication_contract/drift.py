@@ -6,8 +6,11 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  communication_contract / drift.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.7.0
+  Version: 0.8.0
   Description: CM-DRIFT-001 - vendored jcomm copies must match the contract runtime.
+
+  New in v0.8.0:
+    - A changed __version__ line alone is no drift
 
   New in v0.7.0:
     - First version: Python package copies and JcommSigner.java are compared with
@@ -37,6 +40,8 @@ TITLE = "Vendored jcomm differs from the Communication Contract runtime"
 # Folders that never hold the project's own vendored copy.
 _SKIP = frozenset({".git", "node_modules", ".venv", "venv", "env", "__pycache__", "site-packages", "build",
                    "dist", "target", ".gradle", "Library", "Temp", "obj", "bin", ".pytest_cache"})
+# A release bumps this line in every file; alone it is no difference in behaviour.
+_VERSION_LINE = re.compile(r'^__version__\s*=.*$', re.MULTILINE)
 _DOCSTRING = re.compile(r'\A\s*(?:#![^\n]*\n)?\s*(?:"""|\'\'\').*?(?:"""|\'\'\')\s*\n', re.DOTALL)
 
 
@@ -47,7 +52,7 @@ def _code(path: Path) -> str | None:
     except (OSError, UnicodeDecodeError):
         return None
     if path.suffix == ".py":
-        text = _DOCSTRING.sub("", text, count=1)
+        text = _VERSION_LINE.sub("", _DOCSTRING.sub("", text, count=1))
     else:
         start = text.find("package ")
         text = text[start:] if start >= 0 else text

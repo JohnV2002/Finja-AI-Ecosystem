@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  error_contract/ledger.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.6.1
+  Version: 1.7.0
   Description:
     Global prefix code ledger -- unique FINJA-xxx numbers across owners.
 

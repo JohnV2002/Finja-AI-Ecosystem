@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  tests / test_languages_hooks.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.7.0
+  Version: 0.8.0
   Description: Rules for Java, Kotlin, C#, Go and PHP, false positives from real projects,
                vendored jcomm drift and the agent hooks.
 
@@ -34,8 +34,8 @@ from pathlib import Path
 from unittest import mock
 
 from communication_contract import hooks_runner
-from communication_contract.drift import RUNTIME_JAVA, RUNTIME_PY, drift_findings
-from communication_contract.install_skills import merge_hooks
+from communication_contract.drift import RUNTIME_JAVA, RUNTIME_PY, _code, drift_findings
+from communication_contract.install_skills import install_skills, merge_hooks
 from communication_contract.scanner import scan_project
 
 # (file, text, line, rule): each file is scanned alone because some rules look at the whole file.
@@ -189,6 +189,56 @@ class Hooks(unittest.TestCase):
             commands = [h["command"] for g in json.loads(settings.read_text(encoding="utf-8"))["hooks"]["Stop"]
                         for h in g["hooks"]]
             self.assertEqual([other["command"], "python -m communication_contract.hooks_runner stop"], commands)
+
+
+class VersionLine(unittest.TestCase):
+    def test_a_pure_version_bump_is_no_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, value in (("a.py", "0.1.0"), ("b.py", "9.9.9")):
+                (Path(tmp) / name).write_text(f'"""{name}"""\n__version__ = "{value}"\nX = 1\n', encoding="utf-8")
+            (Path(tmp) / "c.py").write_text('"""c"""\n__version__ = "0.1.0"\nX = 2\n', encoding="utf-8")
+            self.assertEqual(_code(Path(tmp) / "a.py"), _code(Path(tmp) / "b.py"))
+            self.assertNotEqual(_code(Path(tmp) / "a.py"), _code(Path(tmp) / "c.py"))
+
+
+class ZCode(unittest.TestCase):
+    """ZCode (Z.ai) nests events under hooks.events and runs config hooks only with enabled=true."""
+
+    def test_install_merges_into_the_app_config(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            config = home / ".zcode" / "cli" / "config.json"
+            config.parent.mkdir(parents=True)
+            other = {"type": "process", "command": "python", "args": ["-m", "error_contract.hooks_runner", "stop"]}
+            config.write_text(json.dumps({"plugins": {"x": True}, "hooks": {"events": {"Stop": [{"hooks": [other]}]}}}),
+                              encoding="utf-8")
+            for _ in range(2):  # idempotent
+                result = install_skills(home, engines=("zcode",))
+            self.assertEqual("merged", result["hooks"]["zcode"])
+            data = json.loads(config.read_text(encoding="utf-8"))
+            self.assertEqual({"x": True}, data["plugins"])
+            self.assertIs(True, data["hooks"]["enabled"])
+            stop = [h["args"][1] for g in data["hooks"]["events"]["Stop"] for h in g["hooks"]]
+            self.assertEqual(["error_contract.hooks_runner", "communication_contract.hooks_runner"], stop)
+            self.assertTrue((home / ".zcode/skills/communication-contract/SKILL.md").is_file())
+            self.assertIn("COMMUNICATION_CONTRACT_BEGIN", (home / ".zcode/AGENTS.md").read_text(encoding="utf-8"))
+
+    def test_hooks_switched_off_by_the_user_stay_off(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config.json"
+            config.write_text(json.dumps({"hooks": {"enabled": False}}), encoding="utf-8")
+            self.assertIn("do not run", merge_hooks(config, "zcode"))
+            self.assertIs(False, json.loads(config.read_text(encoding="utf-8"))["hooks"]["enabled"])
+
+    def test_missing_app_is_skipped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(["zcode"], install_skills(Path(tmp), engines=("zcode",), skip_missing=True)["skipped"])
+            self.assertFalse((Path(tmp) / ".zcode").exists())
+
+    def test_apply_patch_payload(self) -> None:
+        event = {"tool_name": "ApplyPatch", "tool_input": {"patch_text": "*** Update File: a.py\n"},
+                 "tool_response": {"files": [{"filePath": "b.py", "type": "add"}]}}
+        self.assertEqual(["a.py", "b.py"], hooks_runner.edited_paths(event))
 
 
 if __name__ == "__main__":

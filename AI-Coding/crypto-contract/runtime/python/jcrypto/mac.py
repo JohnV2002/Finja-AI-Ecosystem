@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  jcrypto / mac.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.8.0
+  Version: 0.9.0
   Description: Keyed integrity, blind indexes and approved digests.
 
   New in v0.1.0:

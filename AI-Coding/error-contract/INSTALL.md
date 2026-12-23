@@ -1,8 +1,8 @@
-# Error Contract v1.6.1 — Install Guide
+# Error Contract v1.7.0 — Install Guide
 
 **Project:** J. Apps - AI-Coding Tooling  
 **Author:** J. Apps (JohnV2002 / Sodakiller1)  
-**Version:** 1.6.1
+**Version:** 1.7.0
 
 Install on any PC or laptop (Codex Desktop, Codex CLI, Grok).  
 No private machine paths are baked into this package.
@@ -36,6 +36,7 @@ There is intentionally **no** `.git` inside some staging folders — use **your*
 cd <repo-path>\AI-Coding\error-contract
 powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
 # or:
+python -m pip install -e .
 python -m error_contract install-skills
 ```
 
@@ -49,6 +50,7 @@ python -m error_contract install-skills
 | `~\.codex\hooks.json` | Codex lifecycle hooks |
 | `%APPDATA%\kimi-desktop\daimon-share\daimon\skills\error-contract\` | Kimi Desktop skill |
 | `~\.gemini\config\plugins\error-contract\` | Antigravity plugin: skill, always-on rule, SessionStart / PostToolUse / Stop hooks |
+| `~\.zcode\` | ZCode: `skills\error-contract`, `AGENTS.md` block, hooks in `cli\config.json` |
 | PATH shim | `error-contract` command |
 | `~\.error_contract\` | Engine root, project registry, **code ledger** |
 
@@ -56,7 +58,7 @@ python -m error_contract install-skills
 
 ```powershell
 error-contract --version
-# expect: error_contract 1.6.1
+# expect: error_contract 1.7.0
 ```
 
 If missing:
@@ -101,6 +103,7 @@ hooks = true
 
 ```powershell
 cd <repo-path>\AI-Coding\error-contract
+python -m pip install -e .
 python -m error_contract install-skills
 ```
 

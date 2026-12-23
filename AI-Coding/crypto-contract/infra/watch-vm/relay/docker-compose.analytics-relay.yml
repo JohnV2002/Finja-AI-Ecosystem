@@ -1,7 +1,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/watch-vm/relay/docker-compose.analytics-relay.yml
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.8.0
+# Version: 0.9.0
 # Description: Runs on the OLD Docker host after the Analytics Collector moved to the watch VM.
 #   Takes over the collector's old addresses (loopback/LAN port, network alias, fixed ingest IP)
 #   and forwards bytes to the watch VM. Remove it once every sender points at the watch VM.
