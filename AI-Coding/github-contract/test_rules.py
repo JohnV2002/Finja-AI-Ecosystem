@@ -6,9 +6,12 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  github-contract / test_rules
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.4.1
+  Version: 1.5.0
   Description: Regression tests for every rule: leaks, exceptions,
                manifests, file types, robustness, gate and Stop hook.
+
+  New in v1.5.0:
+    - Claude Code gate: only session edits, other modules, loop guard
 
   New in v1.4.1:
     • Regression test for escape sequences mistaken as paths
@@ -28,6 +31,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -229,6 +233,64 @@ class StopHook(Repo):
         with patch.object(hooks_runner, "scan_module", side_effect=RuntimeError("boom")):
             self.assertEqual("block", run_stop({"cwd": str(self.root)}).get("decision"))
             self.assertEqual({}, run_stop({"cwd": str(self.root), "stop_hook_active": True}))
+
+
+class ClaudeHook(Repo):
+    """PostToolUse marks, stop_edited gates; the session folder is deliberately another one."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.home = tempfile.TemporaryDirectory()
+        self.addCleanup(self.home.cleanup)
+        env = patch.dict(os.environ, {"GITHUB_CONTRACT_HOME": self.home.name})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def hook(self, name: str, **event) -> dict:
+        out = io.StringIO()
+        payload = json.dumps({"session_id": "s", "cwd": self.home.name, **event})
+        with patch("sys.stdin", io.StringIO(payload)), patch("sys.stdout", out):
+            hooks_runner._EMITTED = False
+            hooks_runner.main([name])
+        return json.loads(out.getvalue()) if out.getvalue() else {}
+
+    def edit(self, rel: str) -> None:
+        self.hook("post_tool_use", tool_name="Edit", tool_input={"file_path": str(self.root / rel)})
+
+    def test_only_files_edited_in_the_session_block(self) -> None:
+        bad = HEADER + 'IP = "192.168.' + '7.7"\n'
+        self.write("user_wip.py", bad)
+        self.assertEqual({}, self.hook("stop_edited"))
+        self.write("clean.py", HEADER)
+        self.edit("clean.py")
+        self.assertEqual({}, self.hook("stop_edited"))
+        self.write("mine.py", bad)
+        self.edit("mine.py")
+        answer = self.hook("stop_edited")
+        self.assertEqual("block", answer["decision"])
+        self.assertIn("mine.py", answer["reason"])
+        self.assertNotIn("user_wip.py", answer["reason"])
+        self.write("mine.py", HEADER)
+        self.assertEqual({}, self.hook("stop_edited"))
+
+    def test_loop_guard_resets_on_a_new_edit(self) -> None:
+        self.write("mine.py", HEADER + 'IP = "192.168.' + '7.7"\n')
+        self.edit("mine.py")
+        got = [bool(self.hook("stop_edited")) for _ in range(4)]
+        self.assertEqual([True, True, True, False], got)
+        self.edit("mine.py")
+        self.assertTrue(self.hook("stop_edited"))
+
+    def test_crash_blocks_once_and_files_outside_git_pass(self) -> None:
+        self.write("mine.py", HEADER)
+        self.edit("mine.py")
+        with patch.object(hooks_runner, "scan_module", side_effect=RuntimeError("boom")):
+            self.assertEqual("block", self.hook("stop_edited")["decision"])
+            self.assertEqual({}, self.hook("stop_edited", stop_hook_active=True))
+        loose = Path(self.home.name) / "loose.py"
+        loose.write_text('IP = "192.168.' + '7.7"\n', encoding="utf-8")
+        self.hook("post_tool_use", session_id="t", tool_input={"file_path": str(loose)})
+        self.assertEqual({}, self.hook("stop_edited", session_id="t"))
 
 
 class HeaderKinds(unittest.TestCase):

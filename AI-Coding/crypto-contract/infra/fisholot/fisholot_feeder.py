@@ -7,7 +7,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  infra/fisholot / fisholot_feeder.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.8.0
+  Version: 0.9.0
   Description: Carries Sir Fisholot's conditioned camera blocks from the phone
                (ADB over WLAN or USB) to the trust VM's mixer.
 

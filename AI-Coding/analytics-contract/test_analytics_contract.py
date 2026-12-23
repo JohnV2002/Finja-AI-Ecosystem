@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  analytics-contract / test_analytics_contract.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.3.0
+  Version: 1.4.0
   Description: Regression tests for detection, safe defaults, and event schema.
 
   New in v1.3.0:
@@ -187,6 +187,15 @@ class InstallTests(unittest.TestCase):
             self.assertEqual(["antigravity", "kimi"], skipped)
             with self.assertRaises(ValueError):
                 install_skills(home, engines=("ollama",))
+
+    def test_zcode_gets_skill_and_rules(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            self.assertEqual(["zcode"], install_skills(home, engines=("zcode",), skip_missing=True)["skipped"])
+            (home / ".zcode").mkdir()
+            install_skills(home, engines=("zcode",), skip_missing=True)
+            self.assertTrue((home / ".zcode/skills/analytics-contract/SKILL.md").is_file())
+            self.assertIn("ANALYTICS_CONTRACT_BEGIN", (home / ".zcode/AGENTS.md").read_text(encoding="utf-8"))
 
 
 class EventTests(unittest.TestCase):

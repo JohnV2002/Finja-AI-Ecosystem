@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  error_contract/hooks_runner.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.6.1
+  Version: 1.7.0
   Description:
     Dual-harness hooks for Grok (camelCase) and Codex (snake_case).
 
@@ -159,7 +159,7 @@ def _paths_from_tool(tool: str, tin: dict[str, Any]) -> list[str]:
         if v:
             paths.append(str(v).replace("\\", "/"))
     # Codex apply_patch: tool_input.command holds the patch body
-    cmd = tin.get("command")
+    cmd = tin.get("command") or tin.get("patch_text")  # patch_text: ZCode ApplyPatch
     if isinstance(cmd, str) and (
         tool in {"apply_patch", "Edit", "Write", "Bash"} or "***" in cmd
     ):
@@ -246,6 +246,12 @@ def handle_post_tool_use(event: dict[str, Any]) -> int:
     tool = _tool_name(event)
     tin = _tool_input(event)
     paths = _paths_from_tool(tool, tin)
+    response = _g(event, "tool_response", default=None)  # ZCode ApplyPatch lists the files it wrote
+    changed = response.get("files") if isinstance(response, dict) else None
+    for item in changed or []:
+        written = str(item.get("filePath") or "").replace("\\", "/") if isinstance(item, dict) else ""
+        if written and written not in paths:
+            paths.append(written)
 
     # Codex apply_patch always relevant; Bash only if patch paths found
     if tool == "Bash" and not paths:
@@ -260,7 +266,7 @@ def handle_post_tool_use(event: dict[str, Any]) -> int:
             for p in paths:
                 mark_edit(
                     path=p,
-                    tool_name="apply_patch" if tool in {"apply_patch", "Edit", "Write"} else tool,
+                    tool_name="apply_patch" if tool in {"apply_patch", "ApplyPatch", "Edit", "Write"} else tool,
                     session_id=sid,
                     workspace_root=root,
                 )

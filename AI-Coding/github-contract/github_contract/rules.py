@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  github-contract / rules
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.4.1
+  Version: 1.5.0
   Description: Leak rules: secrets, provider tokens, credentials in URLs,
                private machine paths, LAN addresses and host names.
 

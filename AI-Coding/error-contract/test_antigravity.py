@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  test_antigravity.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.6.1
+  Version: 1.7.0
   Description:
     Kimi and Antigravity installs, Antigravity hook payloads.
 
@@ -80,6 +80,38 @@ class Install(unittest.TestCase):
     def test_unknown_engine(self) -> None:
         with self.assertRaises(ValueError):
             inst.install_skills(engines=["ollama"])
+
+    def test_zcode_skill_rules_and_hooks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            config = home / ".zcode" / "cli" / "config.json"
+            config.parent.mkdir(parents=True)
+            other = {"type": "process", "command": "python", "args": ["-m", "crypto_contract.hooks_runner", "stop"]}
+            config.write_text(json.dumps({"plugins": {"x": True}, "hooks": {"events": {"Stop": [{"hooks": [other]}]}}}),
+                              encoding="utf-8")
+            with patch.object(inst, "_home", lambda: home):
+                for _ in range(2):  # idempotent
+                    result = inst.install_skills(engines=["zcode"])
+            self.assertEqual("merged", result["hooks"]["zcode"]["status"])
+            data = json.loads(config.read_text(encoding="utf-8"))
+            self.assertEqual({"x": True}, data["plugins"])
+            self.assertIs(True, data["hooks"]["enabled"])
+            self.assertEqual({"SessionStart", "PostToolUse", "Stop"}, set(data["hooks"]["events"]))
+            handlers = [h for group in data["hooks"]["events"]["Stop"] for h in group["hooks"]]
+            self.assertEqual(2, len(handlers))
+            self.assertIn(other, handlers)
+            self.assertTrue((home / ".zcode/skills/error-contract/SKILL.md").is_file())
+            self.assertIn("ERROR_CONTRACT_BEGIN", (home / ".zcode/AGENTS.md").read_text(encoding="utf-8"))
+
+    def test_zcode_hooks_switched_off_by_the_user_stay_off(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            config = home / ".zcode" / "cli" / "config.json"
+            config.parent.mkdir(parents=True)
+            config.write_text(json.dumps({"hooks": {"enabled": False}}), encoding="utf-8")
+            with patch.object(inst, "_home", lambda: home):
+                self.assertIn("does not run", inst.install_zcode_hooks(str(home))["status"])
+            self.assertIs(False, json.loads(config.read_text(encoding="utf-8"))["hooks"]["enabled"])
 
 
 def run_hook(name: str, event: dict) -> str:

@@ -1,8 +1,8 @@
-# 🛡️ GitHub Contract v1.4.1
+# 🛡️ GitHub Contract v1.5.0
 
 *Your code goes public without taking your PC with it.*
 
-[![Version](https://img.shields.io/badge/version-1.4.1-blue.svg)](../../README.md)
+[![Version](https://img.shields.io/badge/version-1.5.0-blue.svg)](../../README.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-yellow.svg)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](../../LICENSE)
 
@@ -11,7 +11,7 @@ J. Apps workflow. It keeps every public module recognizably part of its actual
 project: complete ecosystem headers, one honest module version, a proper README
 and absolutely no private paths or secrets slipping into GitHub.
 
-It runs for Codex and Grok through ambient lifecycle hooks, and it can also be
+It runs for Codex, Claude Code and Grok through ambient lifecycle hooks, and it can also be
 used directly as a CLI. The scanner checks the files; the installed skill tells
 the coding agent how to fix them without flattening Finja's personality.
 
@@ -74,6 +74,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
 Or install directly through Python:
 
 ```powershell
+python -m pip install -e .
 python -m github_contract install-skills
 ```
 
@@ -84,7 +85,7 @@ github-contract --version
 ```
 
 Codex users review and trust the hook once with `/hooks`, then restart Codex
-Desktop and open a new task. Grok users start a new session or reload hooks.
+Desktop and open a new task. Claude Code and Grok users start a new session.
 
 The complete setup and update flow lives in [`INSTALL.md`](INSTALL.md).
 
@@ -96,14 +97,14 @@ The complete setup and update flow lives in [`INSTALL.md`](INSTALL.md).
 github-contract detect .
 github-contract preflight .
 github-contract gate .                      # changed files only (git); --all for everything
-github-contract scan . --version 1.4.1
-github-contract check-version . --version 1.4.1
+github-contract scan . --version 1.5.0
+github-contract check-version . --version 1.5.0
 ```
 
 Generate a header when a new file joins a module:
 
 ```text
-github-contract header --kind html --version 1.4.1 \
+github-contract header --kind html --version 1.5.0 \
   --project "Finja - Twitch Interactivity Suite" \
   --title "Finja Overlay" --module "finja-chat / overlay.html" \
   --description "OBS browser source"
@@ -161,9 +162,12 @@ Entries and allows without a reason are ignored (and reported).
 
 `gate` reports only files changed against `HEAD` plus untracked ones, so old
 debt does not block new work; `scan` and `gate --all` show everything. The Stop
-hook (Codex, Grok, Antigravity) uses the same gate and blocks on **every**
+hook (Codex, Grok, Antigravity, ZCode) uses the same gate and blocks on **every**
 critical or high finding. If the scanner itself fails, it blocks once with the
-error type instead of passing silently. CI (`.github/workflows/github-contract.yml`)
+error type instead of passing silently. In Claude Code the hook checks only the
+files edited in that session, each in its own module and also outside the
+session folder; your own open changes never block it, and after three blocks
+without a new edit it lets go. Files written by shell commands are not tracked. CI (`.github/workflows/github-contract.yml`)
 runs the tests and scans this module on every change.
 
 ---
@@ -184,6 +188,12 @@ the public repository.
 ---
 
 ## 📋 Version History
+
+### v1.5.0
+
+- `install-skills` also serves ZCode (Z.ai): skill in `~/.zcode/skills`, rules in `~/.zcode/AGENTS.md`, SessionStart/Stop hooks merged into `~/.zcode/cli/config.json`.
+- Claude Code hooks (SessionStart, PostToolUse, Stop) merged into `~/.claude/settings.json`; the Stop gate covers the files edited in the session.
+- The installers also install the command and fail when it is not the source version.
 
 ### v1.4.1
 

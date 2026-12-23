@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  communication_contract / compose.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.7.0
+  Version: 0.8.0
   Description: Endpoint control in Docker Compose files: every published
                port is declared in listen and published no wider than
                its scope (CM-PORT-001, CM-PORT-002).
