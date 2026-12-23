@@ -1,8 +1,9 @@
-# Communication Contract 0.7.0 — Design
+# Communication Contract 0.8.0 — Design
 
 **Project:** J. Apps - AI-Coding Tooling · **Module:** communication-contract · **Author:** J. Apps (JohnV2002 / Sodakiller1)  
-**Version:** 0.7.0  
+**Version:** 0.8.0  
 **Description:** How J. Apps services talk to each other: declared links, service identities, signed requests, schemas, size limits, permissions and replay protection.  
+**New in 0.8.0:** ZCode as an agent; CM-DRIFT-001 ignores a pure version bump.  
 **New in 0.7.0:** jcomm hardening, scan rules for more languages, CM-DRIFT-001, agent hooks (Phase 6 inspection).  
 **New in 0.6.0:** C12 endpoint control and C13 analytics events.  
 **New in 0.2.0:** decisions recorded, engine and jcomm runtime shipped (see README).  

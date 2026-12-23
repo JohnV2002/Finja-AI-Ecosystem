@@ -10,7 +10,7 @@ metadata:
   short-description: "Signed, declared and schema-checked service-to-service calls"
 ---
 
-<!-- Communication Contract skill · J. Apps · Version 0.7.0 · MIT -->
+<!-- Communication Contract skill · J. Apps · Version 0.8.0 · MIT -->
 
 # Communication Contract
 

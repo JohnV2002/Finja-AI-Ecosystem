@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  communication_contract / cli.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.7.0
+  Version: 0.8.0
   Description: Command line: detect, init, validate, scan, gate, plan,
                preflight, install-skills.
 
@@ -239,8 +239,9 @@ def build_parser() -> argparse.ArgumentParser:
     preflight.set_defaults(func=cmd_preflight)
 
     install = sub.add_parser("install-skills", help="Install skills and always-active rules for coding agents")
-    install.add_argument("--engines", default="codex,grok,claude,kimi,antigravity",
-                         help="Comma list from codex, grok, claude, kimi, antigravity (apps that are not installed are skipped)")
+    install.add_argument("--engines", default="codex,grok,claude,kimi,antigravity,zcode",
+                         help="Comma list from codex, grok, claude, kimi, antigravity, zcode "
+                              "(apps that are not installed are skipped)")
     install.set_defaults(func=cmd_install)
     return parser
 

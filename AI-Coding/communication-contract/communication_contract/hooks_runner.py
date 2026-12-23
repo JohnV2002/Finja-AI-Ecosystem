@@ -6,8 +6,11 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  communication_contract / hooks_runner.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.7.0
+  Version: 0.8.0
   Description: Agent hooks: remember edited files, run the communication gate on them at turn end.
+
+  New in v0.8.0:
+    - Reads ZCode ApplyPatch payloads (patch_text, tool_response.files)
 
   New in v0.7.0:
     - First version: PostToolUse marks edited files, Stop blocks on critical/high findings
@@ -86,9 +89,12 @@ def edited_paths(event: dict[str, Any]) -> list[str]:
     if not isinstance(tool_input, dict):
         return []
     paths = [str(tool_input[key]) for key in _PATH_KEYS if tool_input.get(key)]
-    command = tool_input.get("command") or tool_input.get("input")
+    command = tool_input.get("command") or tool_input.get("input") or tool_input.get("patch_text")
     if isinstance(command, str):
         paths.extend(match.strip() for match in _PATCH_FILE.findall(command))
+    response = event.get("tool_response")  # ZCode ApplyPatch lists the files it wrote
+    changed = response.get("files") if isinstance(response, dict) else None
+    paths.extend(str(item["filePath"]) for item in changed or [] if isinstance(item, dict) and item.get("filePath"))
     return list(dict.fromkeys(paths))
 
 

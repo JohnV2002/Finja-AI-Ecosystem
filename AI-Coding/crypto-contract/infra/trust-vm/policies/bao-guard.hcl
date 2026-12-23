@@ -2,7 +2,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/trust-vm/policies/bao-guard.hcl
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.8.0
+# Version: 0.9.0
 # Description: Read-only policy for bao_guard.py: metadata only, never a secret value.
 # New in v0.3.0: Policies, mounts, audit list, raft peers, sanitized config, AppRole role settings, ACME flags.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.

@@ -1,8 +1,9 @@
-# Communication Contract 0.7.0 — Signed, declared service-to-service calls
+# Communication Contract 0.8.0 — Signed, declared service-to-service calls
 
 **Project:** J. Apps - AI-Coding Tooling · **Module:** communication-contract · **Author:** J. Apps (JohnV2002 / Sodakiller1)  
-**Version:** 0.7.0  
+**Version:** 0.8.0  
 **Description:** How J. Apps services talk to each other: declared actions, one key per caller, RFC 9421 signed requests, strict JSON Schemas, size limits, permissions and replay protection.  
+**New in 0.8.0:** `install-skills` also serves ZCode (Z.ai): skill, always-on rules and the gate hooks; the hook runner reads ZCode's `ApplyPatch` payload. CM-DRIFT-001 ignores a pure `__version__` bump.  
 **New in 0.7.0:** Phase 6 inspection fixes. jcomm refuses JSON nested deeper than 33 levels before parsing (was a `RecursionError`), `NaN`/`Infinity`, dot segments (`/x/..`) and targets without a leading slash; `uniqueItems` compares by JSON equality. Scan rules for Java, Kotlin, C#, Go and PHP (routes, fail-open checks, identity headers, Bearer and API-key calls), identity taken from body fields, files that answer 401/403 count as authenticated, `X-Request-Id`-style headers are not identities. CM-DRIFT-001: vendored jcomm copies must match this runtime (headers ignored). Agent hooks: edited files are remembered, the Stop gate blocks a turn on critical/high findings, contract problems or drift (Claude Code, Codex, Grok).  
 **New in 0.6.0:** endpoint control (C12): `listen` ports with a scope, `serves[].port`, `calls[].endpoint_env`, jcomm `check_bind` / `call_endpoint` (COMM-110), compose scan CM-PORT-001/002. Analytics (C13): `Receiver(observer=...)` and `call_event` produce Analytics Contract events for verdicts, refusals and latency.  
 **New in 0.5.0:** `install-skills` also serves Antigravity (global plugin with skill and always-on rule); Grok, Kimi and Antigravity are default engines, apps that are not installed are skipped.  
@@ -169,7 +170,7 @@ themselves can render the same path at start with a read-only AppRole instead.
 | `gate` | changed files only (`--all` for everything) plus the contract | critical/high findings or contract problems |
 | `plan` | migration steps | — |
 | `preflight` | session summary, writes `.communication_contract/ACTIVE.md` | — |
-| `install-skills` | skill pack and always-active block for Codex, Grok, Claude, Kimi, Antigravity | — |
+| `install-skills` | skill pack and always-active block for Codex, Grok, Claude, Kimi, Antigravity, ZCode | — |
 
 ## Scan rules
 

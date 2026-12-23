@@ -7,7 +7,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  infra/fisholot / fisholot_mix.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.8.0
+  Version: 0.9.0
   Description: Trust VM side of Sir Fisholot: mixes conditioned camera blocks into
                the kernel entropy pool without crediting any entropy.
 

@@ -6,8 +6,12 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  github-contract / install_skills
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.4.1
+  Version: 1.5.0
   Description: Install skill + ALWAYS ACTIVE rules + hooks for Grok/Codex/Claude.
+
+  New in v1.5.0:
+    - ZCode (Z.ai): skill, AGENTS.md rules and hooks in its config.json
+    - Claude Code: hooks merged into ~/.claude/settings.json
 
   New in v1.1.0:
     - Ships the cross-project AI-Coding identity to every agent
@@ -47,7 +51,7 @@ def _home() -> Path:
     return Path.home()
 
 
-ENGINES = ("grok", "codex", "claude", "kimi", "antigravity")
+ENGINES = ("grok", "codex", "claude", "kimi", "antigravity", "zcode")
 
 
 def _kimi_skills_root() -> Path:
@@ -67,6 +71,7 @@ def target_dirs() -> dict[str, Path]:
         "codex": _home() / ".codex" / "skills" / "github-contract",
         "claude": _home() / ".claude" / "skills" / "github-contract",
         "kimi": _kimi_skills_root() / "github-contract",
+        "zcode": _home() / ".zcode" / "skills" / "github-contract",
     }
 
 
@@ -76,6 +81,8 @@ def _engine_missing(name: str) -> bool:
         return not _kimi_skills_root().parent.is_dir()
     if name == "antigravity":
         return not _antigravity_config().parent.is_dir()
+    if name == "zcode":
+        return not (_home() / ".zcode").is_dir()
     return False
 
 
@@ -302,6 +309,107 @@ def install_antigravity(engine_root: str, block: str, hooks: bool) -> dict[str, 
     return out
 
 
+CLAUDE_HOOK_EVENTS = (
+    # event, matcher, argument, timeout in seconds
+    ("SessionStart", "startup|resume|clear|compact", "session_start", 45),
+    ("PostToolUse", "Edit|Write|MultiEdit|NotebookEdit", "post_tool_use", 15),
+    ("Stop", "", "stop_edited", 120),
+)
+
+
+def _is_ours(handler: dict[str, Any]) -> bool:
+    text = f"{handler.get('command', '')} {handler.get('args', '')}"
+    return "github-contract-hook" in text or "github_contract.hooks_runner" in text
+
+
+def install_claude_hooks(engine_root: str) -> dict[str, str]:
+    """Claude Code hooks in ~/.claude/settings.json: preflight, edit marks and the Stop gate.
+
+    Only earlier GitHub Contract handlers are replaced; every other key and hook stays. A
+    settings file that is not valid JSON is left untouched and reported.
+    """
+    settings = _home() / ".claude" / "settings.json"
+    data: Any = {}
+    if settings.is_file():
+        try:
+            data = json.loads(settings.read_text(encoding="utf-8-sig") or "{}")
+        except json.JSONDecodeError:
+            return {"settings": str(settings), "status": "skipped: settings.json is not valid JSON"}
+    if not isinstance(data, dict) or not isinstance(data.setdefault("hooks", {}), dict):
+        return {"settings": str(settings), "status": "skipped: settings.json has no hooks object"}
+    if os.name == "nt":
+        command = f'"{_launcher(_home() / ".claude" / "hooks", engine_root)}"'
+    else:
+        command = f'PYTHONPATH="{engine_root}" python3 -m github_contract.hooks_runner'
+    for event, matcher, arg, timeout in CLAUDE_HOOK_EVENTS:
+        kept = []
+        for group in data["hooks"].get(event) or []:
+            handlers = [h for h in group.get("hooks") or [] if not _is_ours(h)]
+            if handlers:
+                kept.append({**group, "hooks": handlers})
+        entry: dict[str, Any] = {"hooks": [{"type": "command", "command": f"{command} {arg}", "timeout": timeout}]}
+        if matcher:
+            entry = {"matcher": matcher, **entry}
+        data["hooks"][event] = kept + [entry]
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return {"settings": str(settings), "status": "merged"}
+
+
+ZCODE_HOOK_EVENTS = (
+    # event, matcher, argument, timeout in seconds
+    ("SessionStart", "", "session_start", 45),
+    ("Stop", "", "stop", 120),
+)
+
+
+def _zcode_handler(engine_root: str, arg: str, timeout: int) -> dict[str, Any]:
+    """Argument vector (type "process"): no shell, so no quoting differences on Windows."""
+    if os.name == "nt":
+        launcher = _launcher(_home() / ".zcode" / "hooks", engine_root)
+        command, args = "cmd", ["/d", "/c", str(launcher), arg]
+    else:
+        command, args = "env", [f"PYTHONPATH={engine_root}", "python3", "-m", "github_contract.hooks_runner", arg]
+    return {"type": "process", "command": command, "args": args, "timeoutMs": timeout * 1000}
+
+
+def install_zcode_hooks(engine_root: str) -> dict[str, str]:
+    """ZCode hooks in ~/.zcode/cli/config.json (hooks.events, needs hooks.enabled).
+
+    Only earlier GitHub Contract handlers are replaced; every other key and hook stays. An
+    explicit hooks.enabled=false is the user's choice and is reported, not changed.
+    """
+    config = _home() / ".zcode" / "cli" / "config.json"
+    data: Any = {}
+    if config.is_file():
+        try:
+            data = json.loads(config.read_text(encoding="utf-8-sig") or "{}")
+        except json.JSONDecodeError:
+            return {"config": str(config), "status": "skipped: config.json is not valid JSON"}
+    if not isinstance(data, dict) or not isinstance(data.setdefault("hooks", {}), dict):
+        return {"config": str(config), "status": "skipped: config.json has no hooks object"}
+    hooks, status = data["hooks"], "merged"
+    if hooks.setdefault("enabled", True) is not True:
+        status = "merged, but hooks.enabled is false: ZCode does not run them"
+    events = hooks.setdefault("events", {})
+    if not isinstance(events, dict):
+        return {"config": str(config), "status": "skipped: hooks.events is not an object"}
+
+    for event, matcher, arg, timeout in ZCODE_HOOK_EVENTS:
+        kept = []
+        for group in events.get(event) or []:
+            handlers = [h for h in group.get("hooks") or [] if not _is_ours(h)]
+            if handlers:
+                kept.append({**group, "hooks": handlers})
+        entry: dict[str, Any] = {"hooks": [_zcode_handler(engine_root, arg, timeout)]}
+        if matcher:
+            entry = {"matcher": matcher, **entry}
+        events[event] = kept + [entry]
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return {"config": str(config), "status": status}
+
+
 def install_skills(
     *,
     engines: list[str] | None = None,
@@ -320,7 +428,7 @@ def install_skills(
         "engine_root": engine_root,
         "skills": {},
         "globals": {},
-        "version": "1.4.1",
+        "version": "1.5.0",
         "skipped": sorted(name for name in wanted if _engine_missing(name)),
     }
     wanted -= set(results["skipped"])
@@ -339,6 +447,7 @@ def install_skills(
             "grok": _home() / ".grok" / "AGENTS.md",
             "codex": _home() / ".codex" / "AGENTS.md",
             "claude": _home() / ".claude" / "CLAUDE.md",
+            "zcode": _home() / ".zcode" / "AGENTS.md",
         }
         for name, gpath in globals_map.items():
             if name not in wanted:
@@ -373,6 +482,10 @@ def install_skills(
             results["hooks"]["grok"] = install_grok_hooks(engine_root)
         if "codex" in wanted:
             results["hooks"]["codex"] = install_codex_hooks(engine_root)
+        if "claude" in wanted:
+            results["hooks"]["claude"] = install_claude_hooks(engine_root)
+        if "zcode" in wanted:
+            results["hooks"]["zcode"] = install_zcode_hooks(engine_root)
 
     hint = _home() / ".github_contract" / "ENGINE_ROOT.txt"
     hint.parent.mkdir(parents=True, exist_ok=True)
@@ -427,6 +540,7 @@ def format_install(result: dict[str, Any]) -> str:
             lines.append(f"  [{eng}] {meta}")
         lines.append("  Codex: /hooks -> trust GitHub Contract once")
         lines.append("  Grok: new session or /hooks reload")
+        lines.append("  Claude Code, ZCode: new session")
     if result.get("antigravity"):
         lines.append("")
         lines.append("Antigravity plugin (skill + always-on rule + hooks):")

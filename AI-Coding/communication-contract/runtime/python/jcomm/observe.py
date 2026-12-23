@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  jcomm / observe.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.7.0
+  Version: 0.8.0
   Description: Analytics Contract events for service-to-service traffic
                (rule C13): verdicts, refusals and latency, privacy-safe.
 

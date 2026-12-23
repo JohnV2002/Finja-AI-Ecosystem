@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  jcomm / endpoints.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.7.0
+  Version: 0.8.0
   Description: Endpoint control (rule C12): a receiver listens only on
                declared ports and scopes, a caller only calls a safe
                endpoint from its runtime configuration.
