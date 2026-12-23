@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  communication_contract / detect.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.7.0
+  Version: 0.8.0
   Description: Project detection: languages, HTTP servers and clients,
                contract presence and exemption.
 

@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  runtime/python/tests / test_jcomm.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.7.0
+  Version: 0.8.0
   Description: Tests for jcomm: RFC 9421 vector, tampering, replay,
                permissions, schemas, key loading, endpoint control and
                analytics events.
@@ -308,7 +308,7 @@ class ReceiverFlow(unittest.TestCase):
 
 
 class Hardening(unittest.TestCase):
-    """0.7.0: hostile bodies and targets are refusals, never crashes (Phase 6 inspection)."""
+    """0.8.0: hostile bodies and targets are refusals, never crashes (Phase 6 inspection)."""
 
     def receiver(self, schema) -> Receiver:
         action = Action("x.v1", "POST", "/v1/x", schema, 1_048_576, frozenset({"msr-velocity"}))

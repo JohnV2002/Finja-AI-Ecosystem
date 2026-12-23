@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  github-contract / cli
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.4.1
+  Version: 1.5.0
   Description: CLI for detect, scan, check-version, preflight, install-skills.
 
   New in v1.2.0:
@@ -180,7 +180,7 @@ def cmd_header(args: argparse.Namespace) -> int:
 
 
 def cmd_install(args: argparse.Namespace) -> int:
-    engines = [e.strip() for e in (args.engines or "grok,codex,claude,kimi,antigravity").split(",") if e.strip()]
+    engines = [e.strip() for e in (args.engines or "grok,codex,claude,kimi,antigravity,zcode").split(",") if e.strip()]
     result = install_skills(
         engines=engines,
         engine_root=args.engine_root or None,
@@ -253,8 +253,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     h.set_defaults(func=cmd_header)
 
-    inst = sub.add_parser("install-skills", help="Install for Grok, Codex, Claude, Kimi and Antigravity")
-    inst.add_argument("--engines", default="grok,codex,claude,kimi,antigravity")
+    inst = sub.add_parser("install-skills", help="Install for Grok, Codex, Claude, Kimi, Antigravity and ZCode")
+    inst.add_argument("--engines", default="grok,codex,claude,kimi,antigravity,zcode")
     inst.add_argument("--engine-root", default="")
     inst.add_argument("--no-always-active", action="store_true")
     inst.add_argument("--no-hooks", action="store_true")

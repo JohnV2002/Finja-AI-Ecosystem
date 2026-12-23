@@ -1,8 +1,8 @@
-# Error Contract v1.6.1
+# Error Contract v1.7.0
 
 *If it can fail, it gets a real name.*
 
-[![Version](https://img.shields.io/badge/version-1.6.1-blue.svg)](../../README.md)
+[![Version](https://img.shields.io/badge/version-1.7.0-blue.svg)](../../README.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-yellow.svg)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](../../LICENSE)
 
@@ -29,7 +29,7 @@ without polluting Finja's number space.
 - **Says what it did not check:** Source files in languages without rules are
   reported as `language_unchecked`, never as a clean result.
 - **Guards agent edits:** Session, post-edit and stop hooks make the contract
-  ambient for Claude Code, Codex, Grok and Antigravity.
+  ambient for Claude Code, Codex, Grok, Antigravity and ZCode.
 - **Defines the error event:** The only error data that may leave a process is
   `code`, `fingerprint`, `affected_file` and `line`; the Analytics Contract
   reuses it.
@@ -78,6 +78,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
 Or install through Python:
 
 ```powershell
+python -m pip install -e .
 python -m error_contract install-skills
 ```
 
@@ -250,6 +251,11 @@ do not receive an error namespace, local state folder or automatic stop gate.
 ---
 
 ## 📋 Version History
+
+### v1.7.0
+
+- `install-skills` also serves ZCode (Z.ai): skill in `~/.zcode/skills`, rules in `~/.zcode/AGENTS.md`, SessionStart/PostToolUse/Stop hooks merged into `~/.zcode/cli/config.json`.
+- The hook runner reads ZCode's `ApplyPatch` payload.
 
 ### v1.6.1
 

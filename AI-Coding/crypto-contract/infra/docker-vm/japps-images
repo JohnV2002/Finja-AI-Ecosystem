@@ -3,7 +3,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract / infra/docker-vm/japps-images
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.8.0
+# Version: 0.9.0
 # Description: Image pins of the deployed projects for Flare's update watch, readable without root
 #   (a narrow sudo rule allows only this script).
 # New in v0.4.0: first version; prints only *IMAGE* keys whose value is an image reference.

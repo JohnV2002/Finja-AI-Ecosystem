@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  tests / test_communication_contract.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.7.0
+  Version: 0.8.0
   Description: Tests for the engine: scanner rules, contract validation,
                schema strictness, plan/gate CLI and skill install.
 

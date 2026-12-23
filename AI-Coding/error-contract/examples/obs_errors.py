@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  examples/obs_errors.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.6.1
+  Version: 1.7.0
   Description:
     Demo: module-local OBS errors reserved in the global FINJA ledger.
 

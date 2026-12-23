@@ -6,8 +6,11 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  analytics_contract / install_skills.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.3.0
+  Version: 1.4.0
   Description: Install Analytics Contract skills and always-active agent rules.
+
+  New in v1.4.0:
+    - ZCode (Z.ai): skill and AGENTS.md rules
 
   New in v1.0.0:
     - Installs shared guidance for Codex, Grok, and Claude
@@ -52,7 +55,7 @@ def _upsert(path: Path, block: str) -> str:
     return status
 
 
-ENGINES = ("codex", "grok", "claude", "kimi", "antigravity")
+ENGINES = ("codex", "grok", "claude", "kimi", "antigravity", "zcode")
 
 
 def _kimi_skills(appdata: Path | None) -> Path:
@@ -78,6 +81,8 @@ def _missing(engine: str, home: Path, appdata: Path | None) -> bool:
         return not _kimi_skills(appdata).parent.is_dir()
     if engine == "antigravity":
         return not (home / ".gemini").is_dir()
+    if engine == "zcode":
+        return not (home / ".zcode").is_dir()
     return False
 
 
@@ -88,7 +93,8 @@ def install_skills(home: Path | None = None, engines: tuple[str, ...] = ("codex"
     Kimi Desktop only loads skills from its skills folder; it has no global rules
     file, so the always-active text is added through Kimi's own settings.
     Antigravity gets a global plugin with the skill and the always-on rule.
-    skip_missing leaves out Kimi and Antigravity when the app is not installed.
+    ZCode (Z.ai) reads ~/.zcode/skills and ~/.zcode/AGENTS.md.
+    skip_missing leaves out Kimi, Antigravity and ZCode when the app is not installed.
     """
     home = home or Path.home()
     unknown = sorted(set(engines) - set(ENGINES))
@@ -102,11 +108,13 @@ def install_skills(home: Path | None = None, engines: tuple[str, ...] = ("codex"
         "grok": home / ".grok" / "skills",
         "claude": home / ".claude" / "skills",
         "kimi": _kimi_skills(appdata),
+        "zcode": home / ".zcode" / "skills",
     }
     rule_files = {
         "codex": home / ".codex" / "AGENTS.md",
         "grok": home / ".grok" / "AGENTS.md",
         "claude": home / ".claude" / "CLAUDE.md",
+        "zcode": home / ".zcode" / "AGENTS.md",
     }
     destinations = {engine: skill_dirs[engine] / "analytics-contract" for engine in engines if engine in skill_dirs}
     for destination in destinations.values():

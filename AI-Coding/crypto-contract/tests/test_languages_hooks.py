@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  tests / test_languages_hooks.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.8.0
+  Version: 0.9.0
   Description: Rules for Java, Kotlin, C#, PHP, Go and JS, key and config files, test fixtures,
                language advice and the agent hooks.
 
@@ -33,7 +33,7 @@ from pathlib import Path
 from unittest import mock
 
 from crypto_contract import hooks_runner
-from crypto_contract.install_skills import merge_hooks
+from crypto_contract.install_skills import install_skills, merge_hooks
 from crypto_contract.scanner import is_test_path, library_advice, scan_project
 
 # (file name, line, rule); fixture secrets are assembled so no secret-shaped literal sits here.
@@ -222,6 +222,46 @@ class Hooks(unittest.TestCase):
             self.assertEqual([other["command"], "python -m crypto_contract.hooks_runner stop"], commands)
             settings.write_text("{not json", encoding="utf-8")
             self.assertTrue(merge_hooks(settings, "claude").startswith("skipped"))
+
+
+class ZCode(unittest.TestCase):
+    """ZCode (Z.ai) nests events under hooks.events and runs config hooks only with enabled=true."""
+
+    def test_install_merges_into_the_app_config(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            config = home / ".zcode" / "cli" / "config.json"
+            config.parent.mkdir(parents=True)
+            other = {"type": "process", "command": "python", "args": ["-m", "error_contract.hooks_runner", "stop"]}
+            config.write_text(json.dumps({"plugins": {"x": True}, "hooks": {"events": {"Stop": [{"hooks": [other]}]}}}),
+                              encoding="utf-8")
+            for _ in range(2):  # idempotent
+                result = install_skills(home, engines=("zcode",))
+            self.assertEqual("merged", result["hooks"]["zcode"])
+            data = json.loads(config.read_text(encoding="utf-8"))
+            self.assertEqual({"x": True}, data["plugins"])
+            self.assertIs(True, data["hooks"]["enabled"])
+            stop = [h["args"][1] for g in data["hooks"]["events"]["Stop"] for h in g["hooks"]]
+            self.assertEqual(["error_contract.hooks_runner", "crypto_contract.hooks_runner"], stop)
+            self.assertTrue((home / ".zcode/skills/crypto-contract/SKILL.md").is_file())
+            self.assertIn("CRYPTO_CONTRACT_BEGIN", (home / ".zcode/AGENTS.md").read_text(encoding="utf-8"))
+
+    def test_hooks_switched_off_by_the_user_stay_off(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config.json"
+            config.write_text(json.dumps({"hooks": {"enabled": False}}), encoding="utf-8")
+            self.assertIn("do not run", merge_hooks(config, "zcode"))
+            self.assertIs(False, json.loads(config.read_text(encoding="utf-8"))["hooks"]["enabled"])
+
+    def test_missing_app_is_skipped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(["zcode"], install_skills(Path(tmp), engines=("zcode",), skip_missing=True)["skipped"])
+            self.assertFalse((Path(tmp) / ".zcode").exists())
+
+    def test_apply_patch_payload(self) -> None:
+        event = {"tool_name": "ApplyPatch", "tool_input": {"patch_text": "*** Update File: a.py\n"},
+                 "tool_response": {"files": [{"filePath": "b.py", "type": "add"}]}}
+        self.assertEqual(["a.py", "b.py"], hooks_runner.edited_paths(event))
 
 
 if __name__ == "__main__":

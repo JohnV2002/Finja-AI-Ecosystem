@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  error_contract/event.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.6.1
+  Version: 1.7.0
   Description:
     The privacy-safe error event every language emits and Analytics reuses.
 

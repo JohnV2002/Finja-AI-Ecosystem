@@ -2,7 +2,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/crypto-contract/runtime/python / pyproject.toml
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 0.8.0
+# Version: 0.9.0
 # Description: Package metadata for jcrypto, the canonical Crypto Contract runtime.
 # New in v0.1.0: First jcrypto release (profile pq-hybrid-2026).
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.
@@ -10,7 +10,7 @@
 
 [project]
 name = "jcrypto"
-version = "0.8.0"
+version = "0.9.0"
 description = "J. Apps crypto runtime: envelope encryption, PQ hybrid sealing and signatures, Argon2id"
 requires-python = ">=3.10"
 license = { text = "MIT" }

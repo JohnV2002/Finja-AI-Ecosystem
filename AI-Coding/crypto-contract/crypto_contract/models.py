@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  crypto_contract / models.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 0.8.0
+  Version: 0.9.0
   Description: Rule, finding and project profile data models.
 
   New in v0.1.0:
