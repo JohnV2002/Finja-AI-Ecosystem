@@ -6,9 +6,13 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  error_contract/hooks_runner.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.7.0
+  Version: 1.8.0
   Description:
     Dual-harness hooks for Grok (camelCase) and Codex (snake_case).
+
+  New in v1.8.0:
+    • The Stop gate checks every project the session edited, wherever it sits
+    • Edits of NotebookEdit and Antigravity count; MCP tools without a file path do not
 
   New in v1.6.0:
     • Stop gate blocks once when it crashes instead of passing
@@ -38,6 +42,8 @@ from typing import Any
 
 from .ambient import (
     EDIT_TOOLS,
+    clear_edits,
+    edited_projects,
     gate,
     is_code_project,
     load_session_state,
@@ -63,6 +69,18 @@ def _read_stdin() -> dict[str, Any]:
         return {}
 
 
+# Tools that always write a file of the workspace: without a path, the whole project counts as
+# edited. Any other name that merely sounds like an edit (MCP tools) needs a path to count.
+FILE_TOOLS = EDIT_TOOLS | {
+    "ApplyPatch",
+    "NotebookEdit",
+    "write_to_file",
+    "replace_file_content",
+    "multi_replace_file_content",
+    "code_action",
+}
+SHELL_TOOLS = {"Bash", "run_terminal_command"}  # an edit only when the command carries a patch
+
 _EMITTED = False
 
 
@@ -85,10 +103,11 @@ def _is_antigravity(event: dict[str, Any]) -> bool:
     return "conversationId" in event
 
 
-def _workspace(event: dict[str, Any]) -> Path:
+def _workspace_given(event: dict[str, Any]) -> Path:
+    """The workspace as the harness spells it; edited paths usually share this spelling."""
     paths = event.get("workspacePaths")
     if not event.get("cwd") and isinstance(paths, list) and paths:
-        return Path(str(paths[0])).resolve()
+        return Path(str(paths[0]))
     for key in (
         "cwd",
         "workspaceRoot",
@@ -97,18 +116,21 @@ def _workspace(event: dict[str, Any]) -> Path:
     ):
         v = event.get(key)
         if v:
-            try:
-                return Path(str(v)).resolve()
-            except OSError:
-                return Path(str(v))
+            return Path(str(v))
     wr = (
         os.environ.get("GROK_WORKSPACE_ROOT")
         or os.environ.get("CLAUDE_PROJECT_DIR")
         or os.environ.get("CODEX_CWD")
     )
-    if wr:
-        return Path(wr).resolve()
-    return Path.cwd().resolve()
+    return Path(wr) if wr else Path.cwd()
+
+
+def _workspace(event: dict[str, Any]) -> Path:
+    given = _workspace_given(event)
+    try:
+        return given.resolve()
+    except OSError:
+        return given
 
 
 def _session_id(event: dict[str, Any]) -> str:
@@ -253,34 +275,55 @@ def handle_post_tool_use(event: dict[str, Any]) -> int:
         if written and written not in paths:
             paths.append(written)
 
-    # Codex apply_patch always relevant; Bash only if patch paths found
-    if tool == "Bash" and not paths:
+    if not _is_edit_tool(tool) and not (paths and tool in SHELL_TOOLS):
         return 0
-    if not _is_edit_tool(tool) and not paths:
+    if not paths and tool not in FILE_TOOLS:
         return 0
 
     sid = _session_id(event)
     root = str(_workspace(event))
     try:
-        if paths:
-            for p in paths:
-                mark_edit(
-                    path=p,
-                    tool_name="apply_patch" if tool in {"apply_patch", "ApplyPatch", "Edit", "Write"} else tool,
-                    session_id=sid,
-                    workspace_root=root,
-                )
-        else:
-            mark_edit(
-                path="",
-                tool_name=tool if tool in EDIT_TOOLS else "search_replace",
-                session_id=sid,
-                workspace_root=root,
-            )
+        for p in paths or [""]:
+            mark_edit(path=p, tool_name="apply_patch", session_id=sid, workspace_root=root)
     except Exception as exc:  # noqa: BLE001
         # Losing the edit mark would let the Stop gate skip this file: say so on stderr.
         sys.stderr.write(f"error-contract: could not record the edit ({type(exc).__name__})\n")
     return 0
+
+
+def _could_not_run(exc: Exception, where: str = "") -> str:
+    return (f"Error Contract gate could not run{where} ({type(exc).__name__}). "
+            "Run `error-contract gate . --force` there and fix the cause before finishing.")
+
+
+def _gate_edits(workspace: Path, state: dict[str, Any], sid: str, stop_active: bool) -> list[str]:
+    """Gate each project this session edited and settle the clean ones; one message per failing project.
+
+    A broken gate must not wave the turn through: it blocks once, then lets the agent go
+    (``stop_active``), and the edits stay open.
+    """
+    try:
+        projects = edited_projects(workspace, state)
+    except Exception as exc:  # noqa: BLE001
+        return [] if stop_active else [_could_not_run(exc)]
+    messages: list[str] = []
+    still_open: set[str] = set()
+    for project in projects:
+        files = [] if project.whole else list(project.files.values())
+        try:
+            result = gate(project.root, session_id=sid, only_edited=True, files=files)
+        except Exception as exc:  # noqa: BLE001
+            still_open.update(project.files, project.whole)
+            if not stop_active:
+                messages.append(_could_not_run(exc, f" in {project.root.name}"))
+            continue
+        if not (result.get("skipped") or result.get("ok")):
+            still_open.update(project.files, project.whole)
+            messages.append(result.get("summary")
+                            or "Error Contract: new violations vs baseline. Fix before finishing.")
+    clear_edits(sid, set(state.get("edited_files") or []) - still_open,
+                set(state.get("whole_projects") or []) - still_open)
+    return messages
 
 
 def handle_stop(event: dict[str, Any]) -> int:
@@ -294,11 +337,7 @@ def handle_stop(event: dict[str, Any]) -> int:
     if antigravity and _g(event, "terminationReason", default="NO_TOOL_CALL") != "NO_TOOL_CALL":
         return 0  # cancelled, error or budget: never hold those back
 
-    root = _workspace(event)
     sid = _session_id(event)
-    if not is_code_project(root):
-        return 0
-
     state = load_session_state(sid)
     # Loop guard: three blocks in a row without a new edit (mark_edit resets the count).
     if state.get("gate_blocks", 0) >= 3:
@@ -307,36 +346,19 @@ def handle_stop(event: dict[str, Any]) -> int:
     if stop_active and state.get("gate_blocks", 0) >= 2:
         return 0
 
-    if not state.get("preflight") or state.get("workspace_root") != str(root):
-        try:
-            preflight(root, session_id=sid)
-            state = load_session_state(sid)
-        except Exception:
-            pass
-
     if not state.get("dirty"):
         return 0
 
-    try:
-        result = gate(root, session_id=sid, only_edited=True)
-    except Exception as exc:  # noqa: BLE001
-        # A broken gate must not wave the turn through: block once, then let the agent go.
-        if stop_active:
-            return 0
-        result = {"ok": False, "summary": (
-            f"Error Contract gate could not run ({type(exc).__name__}). "
-            "Run `error-contract gate . --force` and fix the cause before finishing.")}
-
-    if result.get("skipped") or result.get("ok"):
+    # No preflight here: it would seed a missing baseline with the very edits to be checked.
+    messages = _gate_edits(_workspace_given(event), state, sid, stop_active)
+    if not messages:
         return 0
 
     state = load_session_state(sid)
     state["gate_blocks"] = int(state.get("gate_blocks") or 0) + 1
     save_session_state(state, sid)
 
-    reason_text = result.get("summary") or (
-        "Error Contract: new violations vs baseline. Fix before finishing."
-    )
+    reason_text = "\n\n".join(messages)
     if antigravity:
         _emit({"decision": "continue", "reason": reason_text})
         return 0
