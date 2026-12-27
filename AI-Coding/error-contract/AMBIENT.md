@@ -90,8 +90,9 @@ Creates/updates:
 ```
 SessionStart -> preflight -> ACTIVE.md (+ Codex additionalContext)
 PostToolUse (file edit) -> mark dirty + edited paths
-Stop (turn end) -> if dirty -> gate (new findings vs baseline on edited files)
-                 -> if NEW violations -> decision:block + reason
+Stop (turn end) -> if dirty -> group edited files by project
+                 -> gate each project (new findings vs its baseline on edited files)
+                 -> if NEW violations -> decision:block + reason per project
 ```
 
 Baseline: first scan seeds `.error_contract/baseline.json` so old debt does not block every task.
@@ -99,6 +100,15 @@ Since 1.6.0 its keys hold rule, file, a hash of the code and its occurrence, not
 line number: an edit above old debt no longer turns it into a "new" finding. Line-based
 baselines from 1.5.0 and earlier migrate at the next preflight or gate. A baseline
 seeded late by the gate only takes files this session did not edit.
+
+Edited files count for the project they lie in, in any spelling: mapped drive, UNC share or
+link. The project is the nearest folder above the file that is registered, exempt or holds
+its own `.error_contract/baseline.json`; the session folder is the fallback. Exempt projects
+are skipped, and so are folders nobody registered: the gate writes no state there. A clean
+project settles only its own edits, so the session stays dirty for the others.
+Only an edit tool that reports no path checks a whole project against its baseline; an MCP
+tool without a file path is no edit. On the command line, `gate .` looks at one project and
+skips with `no_edits_in_this_project` when the session edited only others.
 
 Failure handling: if the gate itself crashes, the Stop hook blocks once with the error
 type; with `stop_hook_active` set it lets the agent go. After three blocks without a new
