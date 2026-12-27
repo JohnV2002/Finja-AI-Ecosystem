@@ -6,9 +6,15 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  test_rules.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.7.0
+  Version: 1.8.0
   Description:
     One test per scanner rule and language, baseline stability, gate and hooks.
+
+  New in v1.8.0:
+    • The Stop gate across several projects, and which tools count as an edit
+
+  New in v1.7.1:
+    • Workspace spellings (drive, share, link), foreign edits and the forced gate
 
   New in v1.6.0:
     • Rule tests for Python, JS/TS, Java, Kotlin and C#
@@ -38,7 +44,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from error_contract import ambient, hooks_runner, install_skills
+from error_contract import ambient, cli, hooks_runner, install_skills
 from error_contract.event import error_event, stable_fingerprint, validate_error_event
 from error_contract.models import Finding, ProjectProfile, ScanReport
 from error_contract.scanner import scan_brace_text, scan_project, scan_python_text, source_codes
@@ -228,6 +234,15 @@ class BaselineKeys(unittest.TestCase):
         edited = ambient._edited_relative(roots, ["Z:/proj/a.py", "//nas/share/proj/b.py", "Y:/proj/c.py"])
         self.assertEqual({"a.py", "b.py"}, edited)
 
+    def test_drive_letter_and_share_spellings_match_both_ways(self) -> None:
+        # github-contract: allow private_path fixture drive and share for path matching
+        share, targets = Path("//nas/share/proj"), {"z": "//nas/share", "y": "y:"}
+        with mock.patch.object(ambient, "_drive_target", side_effect=lambda d: targets[d.lower()]):
+            # github-contract: allow private_path fixture drive and share paths for path matching
+            paths = ["Z:/proj/a.py", "z:\\proj\\src\\b.py", "Y:/proj/c.py", "Z:/project-two/d.py"]
+            edited = ambient._edited_relative([share], paths)
+        self.assertEqual({"a.py", "src/b.py"}, edited)
+
 
 class Gate(unittest.TestCase):
     def setUp(self) -> None:
@@ -260,6 +275,70 @@ class Gate(unittest.TestCase):
         self._edit("app.py", "import os\n\nprint(err)\n")
         self.assertTrue(ambient.gate(self.root, session_id="s")["ok"])
 
+    def _alias(self) -> Path:
+        """The project under a second spelling that resolves to the first, as Z: does to its share."""
+        link = Path(self.tmp.name) / "drive"
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(self.tmp.name, str(link))
+        else:
+            link.symlink_to(self.tmp.name, target_is_directory=True)
+        return link / "proj"
+
+    def _old_debt(self) -> None:
+        """A finding the (empty) baseline does not know, in a file nobody edits."""
+        (self.root / "old.py").write_text("print(err)\n", encoding="utf-8")
+        ambient._write_baseline(self.root, "DEMO", [])
+
+    def _stop(self, cwd: Path) -> dict:
+        out = io.StringIO()
+        with redirect_stdout(out):
+            hooks_runner.handle_stop({"session_id": "s", "cwd": str(cwd), "hook_event_name": "Stop"})
+        return json.loads(out.getvalue() or "{}")
+
+    def _hook_edit(self, cwd: Path, file: str, text: str) -> None:
+        (cwd / file).write_text(text, encoding="utf-8")
+        hooks_runner.handle_post_tool_use({"session_id": "s", "cwd": str(cwd), "hook_event_name": "PostToolUse",
+                                           "tool_name": "Edit", "tool_input": {"file_path": str(cwd / file)}})
+
+    def test_stop_ignores_old_findings_when_the_workspace_resolves_elsewhere(self) -> None:
+        self._old_debt()
+        alias = self._alias()
+        self._hook_edit(alias, "new.py", "x = 1\n")
+        self.assertEqual({}, self._stop(alias))
+
+    def test_stop_still_blocks_new_findings_when_the_workspace_resolves_elsewhere(self) -> None:
+        self._old_debt()
+        alias = self._alias()
+        self._hook_edit(alias, "new.py", "print(err)\n")
+        answer = self._stop(alias)
+        self.assertEqual("block", answer.get("decision"))
+        self.assertIn("new.py:1", answer["reason"])
+        self.assertNotIn("old.py", answer["reason"])
+
+    def test_edits_in_another_project_never_mean_all_files(self) -> None:
+        self._old_debt()
+        ambient.mark_edit(path=str(Path(self.tmp.name) / "other" / "x.py"), tool_name="Edit", session_id="s")
+        result = ambient.gate(self.root, session_id="s")
+        self.assertTrue(result["skipped"])
+        self.assertEqual("no_edits_in_this_project", result["reason"])
+        self.assertTrue(ambient.load_session_state("s")["dirty"])  # the other project is still unchecked
+
+    def test_relative_edits_stay_with_the_project_they_were_made_in(self) -> None:
+        self._old_debt()
+        other = Path(self.tmp.name) / "other"
+        ambient.mark_edit(path="old.py", tool_name="apply_patch", session_id="s", workspace_root=str(other))
+        self.assertEqual("no_edits_in_this_project", ambient.gate(self.root, session_id="s").get("reason"))
+        ambient.mark_edit(path="old.py", tool_name="apply_patch", session_id="s", workspace_root=str(self.root))
+        self.assertFalse(ambient.gate(self.root, session_id="s")["ok"])
+
+    def test_an_edit_without_a_path_checks_all_files(self) -> None:
+        self._old_debt()
+        ambient.mark_edit(tool_name="Edit", session_id="s", workspace_root=str(self.root))
+        result = ambient.gate(self.root, session_id="s")
+        self.assertEqual("all files", result["scope"])
+        self.assertFalse(result["ok"])
+
     def test_stop_blocks_once_when_the_gate_crashes(self) -> None:
         self._edit("app.py", "x = 1\n")
         event = {"session_id": "s", "cwd": str(self.root), "hook_event_name": "Stop"}
@@ -274,6 +353,250 @@ class Gate(unittest.TestCase):
             with redirect_stdout(out):
                 hooks_runner.handle_stop({**event, "stop_hook_active": True})
             self.assertEqual("", out.getvalue())
+
+
+class StopAcrossProjects(unittest.TestCase):
+    """The Stop gate checks every edited file in the project it lies in, not only the one of cwd."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name).resolve()
+        home = self.tmp / "home"
+        self.here, self.there = self._project("here"), self._project("there")
+        (home / ".error_contract").mkdir(parents=True)
+        (home / ".error_contract" / "projects.json").write_text(json.dumps({"projects": [
+            {"id": "here", "name": "here", "prefix": "HERE", "paths": [str(self.here)]},
+            {"id": "there", "name": "there", "prefix": "THERE", "paths": [str(self.there)]}]}), encoding="utf-8")
+        for patch in (mock.patch.object(Path, "home", return_value=home),
+                      mock.patch.dict(os.environ, {"ERROR_CONTRACT_HOME": "", "ERROR_CONTRACT_REGISTRY": ""})):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def _project(self, name: str, *, baseline: bool = True, extra: str = "") -> Path:
+        """A project with one old finding its baseline does not know."""
+        root = self.tmp / name
+        root.mkdir(parents=True)
+        (root / "pyproject.toml").write_text(f"[project]\nname='{root.name}'\n{extra}", encoding="utf-8")
+        (root / "old.py").write_text("print(err)\n", encoding="utf-8")
+        if baseline:
+            ambient._write_baseline(root, "DEMO", [])
+        return root
+
+    def _tool(self, tool: str, args: dict, cwd: Path | None = None) -> None:
+        hooks_runner.handle_post_tool_use({"session_id": "s", "cwd": str(cwd or self.here), "tool_name": tool,
+                                           "hook_event_name": "PostToolUse", "tool_input": args})
+
+    def _edit(self, path: Path, text: str, tool: str = "Edit") -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        self._tool(tool, {"file_path": str(path)})
+
+    def _stop(self, cwd: Path | None = None, **event) -> str:
+        out = io.StringIO()
+        with redirect_stdout(out):
+            hooks_runner.handle_stop({"session_id": "s", "cwd": str(cwd or self.here),
+                                      "hook_event_name": "Stop", **event})
+        return json.loads(out.getvalue())["reason"] if out.getvalue() else ""
+
+    def _dirty(self) -> bool:
+        return ambient.load_session_state("s")["dirty"]
+
+    def test_an_edit_in_another_project_is_gated_there(self) -> None:
+        self._edit(self.there / "src" / "new.py", "print(err)\n")
+        reason = self._stop()
+        self.assertIn("in there (prefix=THERE", reason)
+        self.assertIn(self.there.as_posix(), reason)
+        self.assertIn("src/new.py:1", reason)
+        self.assertNotIn("old.py", reason)
+
+    def test_every_edited_project_is_named(self) -> None:
+        self._edit(self.here / "a.py", "print(err)\n")
+        self._edit(self.there / "b.py", "print(err)\n")
+        reason = self._stop()
+        self.assertIn("in here (prefix=HERE", reason)
+        self.assertIn("in there (prefix=THERE", reason)
+
+    def test_a_clean_project_does_not_clear_the_others(self) -> None:
+        self._edit(self.here / "a.py", "x = 1\n")
+        self._edit(self.there / "b.py", "print(err)\n")
+        self.assertNotIn("in here", self._stop())
+        self.assertTrue(self._dirty())
+        self.assertEqual(1, len(ambient.load_session_state("s")["edited_files"]))
+        self._edit(self.there / "b.py", "x = 1\n")
+        self.assertEqual("", self._stop())
+        self.assertFalse(self._dirty())
+
+    def test_a_cli_gate_clears_only_its_own_project(self) -> None:
+        self._edit(self.here / "a.py", "x = 1\n")
+        self._edit(self.there / "b.py", "print(err)\n")
+        self.assertTrue(ambient.gate(self.here, session_id="s")["ok"])
+        self.assertTrue(self._dirty())
+        self.assertFalse(ambient.gate(self.there, session_id="s")["ok"])
+
+    def test_the_folder_of_the_session_need_not_be_a_project(self) -> None:
+        plain = self.tmp / "plain"
+        plain.mkdir()
+        self._edit(self.there / "b.py", "print(err)\n")
+        self.assertIn("in there", self._stop(plain))
+
+    def test_a_subfolder_as_cwd_still_means_its_project(self) -> None:
+        self._edit(self.here / "sub" / "a.py", "print(err)\n")
+        self.assertIn("sub/a.py:1", self._stop(self.here / "sub"))
+        self.assertFalse((self.here / "sub" / ".error_contract").exists())
+
+    def test_a_nested_project_with_its_own_baseline_is_its_own_project(self) -> None:
+        nested = self._project("here/module")
+        self._edit(nested / "a.py", "print(err)\n")
+        self.assertIn("in module (", self._stop())
+
+    def test_exempt_and_unknown_projects_are_skipped(self) -> None:
+        exempt = self._project("here/tool", baseline=False, extra="[tool.error-contract]\nexempt = true\n")
+        unknown = self._project("unknown", baseline=False)
+        self._edit(exempt / "a.py", "print(err)\n")
+        self._edit(unknown / "a.py", "print(err)\n")
+        self.assertEqual("", self._stop())
+        self.assertFalse(self._dirty())
+        self.assertFalse((unknown / ".error_contract").exists())  # no state in folders nobody registered
+
+    def test_a_missing_baseline_never_absorbs_the_edit(self) -> None:
+        ambient.baseline_path(self.there).unlink()
+        self._edit(self.there / "b.py", "print(err)\n")
+        reason = self._stop(self.there)
+        self.assertIn("b.py:1", reason)
+        self.assertNotIn("old.py", reason)
+
+    def test_one_broken_project_does_not_hide_the_other(self) -> None:
+        self._edit(self.here / "a.py", "x = 1\n")
+        self._edit(self.there / "b.py", "print(err)\n")
+        real = hooks_runner.gate
+
+        def gate(root, **kw):
+            if Path(root).name == "here":
+                raise RuntimeError("boom")
+            return real(root, **kw)
+
+        with mock.patch.object(hooks_runner, "gate", side_effect=gate):
+            reason = self._stop()
+            self.assertIn("could not run in here (RuntimeError)", reason)
+            self.assertIn("b.py:1", reason)
+            self.assertNotIn("could not run", self._stop(stop_hook_active=True))
+        self.assertTrue(self._dirty())
+
+    def test_an_mcp_tool_without_a_file_is_no_edit(self) -> None:
+        self._tool("mcp__claude-artifacts__edit_version", {"slug": "x", "edits": []})
+        self.assertFalse(self._dirty())
+        self.assertEqual("", self._stop())
+
+    def test_an_edit_tool_without_its_path_checks_the_whole_project(self) -> None:
+        self._edit(self.there / "b.py", "x = 1\n")
+        self._tool("Edit", {})
+        reason = self._stop(self.there)
+        self.assertIn("in here (prefix=HERE, checked: all files)", reason)
+        self.assertNotIn("in there", reason)
+
+    def test_edit_tools_of_every_harness_are_recorded(self) -> None:
+        for tool, key in (("NotebookEdit", "notebook_path"), ("write_to_file", "TargetFile"),
+                          ("replace_file_content", "TargetFile"), ("mcp__fs__write_file", "path")):
+            with self.subTest(tool):
+                (self.here / "a.py").write_text("print(err)\n", encoding="utf-8")
+                self._tool(tool, {key: str(self.here / "a.py")})
+                self.assertIn("a.py:1", self._stop())
+                ambient.save_session_state({"session_id": "s", "edited_files": []}, "s")
+
+    def test_reading_a_file_is_no_edit(self) -> None:
+        self._tool("view_file", {"AbsolutePath": str(self.here / "old.py")})
+        self.assertFalse(self._dirty())
+
+
+class ForcedGate(unittest.TestCase):
+    """`error-contract gate . --force` runs without a session, so it must not trust a stored one."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name) / "proj"
+        self.root.mkdir()
+        (self.root / "pyproject.toml").write_text("[project]\nname='p'\n", encoding="utf-8")
+        (self.root / "old.py").write_text("print(err)\n", encoding="utf-8")
+        ambient._write_baseline(self.root, "DEMO", [])
+        patches = [mock.patch.object(Path, "home", return_value=Path(self.tmp.name) / "home"),
+                   mock.patch.dict(os.environ, {"GROK_SESSION_ID": ""})]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        # What the shared "default" session looks like in practice: files of other projects,
+        # up to 1.7.0 also as relative paths that fit any project.
+        self._store(str(Path(self.tmp.name) / "other" / "x.py"), "tests/test_economy.py")
+
+    def _store(self, *files: str) -> None:
+        state = {**ambient.load_session_state(), "dirty": True, "edited_files": list(files)}
+        ambient.save_session_state(state)
+        self.before = ambient.session_state_path().read_text(encoding="utf-8")
+
+    def _gate(self, *flags: str) -> tuple[int, str]:
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = cli.main(["gate", str(self.root), *flags])
+        return code, out.getvalue()
+
+    def _git(self, *args: str) -> None:
+        subprocess.run(["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@example.com",
+                        "-c", "commit.gpgsign=false", *args], check=True, capture_output=True, timeout=60)
+
+    def test_without_git_it_checks_all_files_and_says_so(self) -> None:
+        code, text = self._gate("--force")
+        self.assertEqual(1, code)
+        self.assertIn("old.py:1", text)
+        self.assertIn("checked: all files", text)
+
+    def test_with_git_it_checks_the_changes_and_says_so(self) -> None:
+        self._git("init", "-q")
+        self._git("add", "old.py", "pyproject.toml")
+        self._git("commit", "-qm", "x")
+        (self.root / "new.py").write_text("x = 1\n", encoding="utf-8")
+        code, text = self._gate("--force")
+        self.assertEqual(0, code, text)
+        self.assertIn("checked: 1 changed file(s) from git", text)
+        (self.root / "new.py").write_text("print(err)\n", encoding="utf-8")
+        code, text = self._gate("--force")
+        self.assertEqual(1, code)
+        self.assertIn("new.py:1", text)
+        self.assertNotIn("old.py", text)
+        self.assertEqual(1, self._gate("--force", "--all-files")[1].count("old.py:1"))
+
+    def test_with_a_clean_git_tree_it_checks_all_files(self) -> None:
+        self._git("init", "-q")
+        self._git("add", "old.py", "pyproject.toml")  # .error_contract/ stays untracked
+        self._git("commit", "-qm", "x")
+        code, text = self._gate("--force")
+        self.assertEqual(1, code)
+        self.assertIn("checked: all files", text)
+
+    def test_a_named_file_is_the_only_one_checked(self) -> None:
+        self.assertEqual(1, self._gate("--force", "--file", "old.py")[0])
+        self.assertEqual(0, self._gate("--force", "--file", "pyproject.toml")[0])
+        for missing in (str(Path(self.tmp.name) / "other" / "x.py"), "typo.py"):
+            code, text = self._gate("--force", "--file", missing)
+            self.assertEqual(1, code)
+            self.assertIn("nothing checked", text)
+
+    def test_without_a_baseline_nothing_is_absorbed(self) -> None:
+        ambient.baseline_path(self.root).unlink()
+        code, text = self._gate("--force")
+        self.assertEqual(1, code)
+        self.assertIn("old.py:1", text)
+        self.assertFalse(ambient.baseline_path(self.root).is_file())
+
+    def test_the_stored_session_is_left_alone(self) -> None:
+        self._gate("--force", "--file", "old.py")
+        self.assertEqual(self.before, ambient.session_state_path().read_text(encoding="utf-8"))
+
+    def test_without_force_foreign_edits_are_a_skip_not_an_ok(self) -> None:
+        self._store(str(Path(self.tmp.name) / "other" / "x.py"))
+        code, text = self._gate()
+        self.assertEqual(0, code)
+        self.assertIn("skip (no_edits_in_this_project)", text)
 
 
 class ClaudeHooks(unittest.TestCase):

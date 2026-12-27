@@ -17,7 +17,7 @@ README, installation guide, engine and tests one level below it.
 
 | Contract | Version | Purpose | Documentation |
 |----------|---------|---------|---------------|
-| Error Contract | 1.7.0 | Structured error namespaces, public code legends, scanner rules for Python, JS/TS, Java, Kotlin and C#, the shared error event and baseline-aware gates | [Open README](error-contract/README.md) |
+| Error Contract | 1.8.0 | Structured error namespaces, public code legends, scanner rules for Python, JS/TS, Java, Kotlin and C#, the shared error event and baseline-aware gates | [Open README](error-contract/README.md) |
 | GitHub Contract | 1.5.0 | Project-native headers, module-wide versions (headers and package manifests), README completeness, leak prevention with reasoned exceptions | [Open README](github-contract/README.md) |
 | Analytics Contract | 1.4.0 | Opt-in, fail-silent analytics; senders sign with jcomm (one key per project), one validator, drift gate | [Open README](analytics-contract/README.md) |
 | Crypto Contract | 0.9.0 | Post-quantum hybrid crypto profile, `jcrypto` runtime, scanner, value-free secrets audit, data lifecycle per store | [Open README](crypto-contract/README.md) |

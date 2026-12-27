@@ -1,8 +1,8 @@
-# Error Contract v1.7.0
+# Error Contract v1.8.0
 
 *If it can fail, it gets a real name.*
 
-[![Version](https://img.shields.io/badge/version-1.7.0-blue.svg)](../../README.md)
+[![Version](https://img.shields.io/badge/version-1.8.0-blue.svg)](../../README.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-yellow.svg)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](../../LICENSE)
 
@@ -106,6 +106,9 @@ error-contract slap .
 error-contract gate . --force
 error-contract projects
 ```
+
+`gate --force` checks the files git reports as changed, or all files if there are none
+(`--all-files` always, `--file PATH` for one file). The first line of the result says which.
 
 Register a project only after its ownership and prefix are confirmed:
 
@@ -251,6 +254,21 @@ do not receive an error namespace, local state folder or automatic stop gate.
 ---
 
 ## 📋 Version History
+
+### v1.8.0
+
+- The Stop gate checks every edited file in the project it lies in, with that project's baseline and prefix, wherever the session sits. The block message names each project and its folder. Before, edits outside the session folder were never checked.
+- A clean project settles only its own edits; the session stays dirty for the others.
+- A missing baseline is seeded by the gate without the session's edits; the Stop hook no longer runs a preflight that absorbed them.
+- Edits by `NotebookEdit`, Antigravity (`write_to_file`, `replace_file_content`) and MCP tools with a file path are recorded; before, they were lost.
+- An MCP tool that only sounds like an edit and names no file no longer triggers a check of all files. A real edit tool without its path still does.
+
+### v1.7.1
+
+- The Stop gate matches edited files whether the project is spelled as a mapped drive, as its UNC share or through a link. Before, old findings of the whole repository counted as new.
+- Edits that all belong to other projects skip the gate (`no_edits_in_this_project`) instead of checking every file; the session stays dirty for the project they belong to.
+- Relative paths from hooks are stored with the project they were made in.
+- `error-contract gate . --force` ignores the stored session: it checks git's changes, or all files if git reports none, and leaves the session state alone. Every gate result names what was checked.
 
 ### v1.7.0
 
