@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  error_contract/cli.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.7.0
+  Version: 1.8.0
   Description:
     Command-line interface: resolve, scan, ledger, reserve, install-skills, gate.
 
@@ -577,23 +577,12 @@ def cmd_preflight(args: argparse.Namespace) -> int:
 
 
 def cmd_gate(args: argparse.Namespace) -> int:
-    # Force dirty if --force so CLI testing works without session edits
-    if args.force:
-        from .ambient import load_session_state, save_session_state
-
-        st = load_session_state()
-        st["dirty"] = True
-        if args.file:
-            files = list(st.get("edited_files") or [])
-            p = args.file.replace("\\", "/")
-            if p not in files:
-                files.append(p)
-            st["edited_files"] = files
-        save_session_state(st)
     result = gate(
         args.path,
         only_edited=not args.all_files,
         include_info=False,
+        force=args.force,
+        files=[args.file] if args.force and args.file else None,
     )
     if args.json:
         _print(json.dumps(result, indent=2, ensure_ascii=False))
@@ -859,9 +848,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     gt = sub.add_parser("gate", help="Post-change check: NEW findings vs baseline (edited files)")
     add_path(gt)
-    gt.add_argument("--force", action="store_true", help="Treat session as dirty (CLI testing)")
+    gt.add_argument("--force", action="store_true", help="Check without a session: git's changes, or all files if git reports none")
     gt.add_argument("--all-files", action="store_true", help="Do not filter to edited files only")
-    gt.add_argument("--file", default="", help="Pretend this file was edited (with --force)")
+    gt.add_argument("--file", default="", help="Check only this file (with --force)")
     gt.set_defaults(func=cmd_gate)
 
     bl = sub.add_parser("baseline", help="Snapshot current findings as baseline debt")

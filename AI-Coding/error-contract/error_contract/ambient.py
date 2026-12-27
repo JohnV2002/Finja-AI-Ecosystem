@@ -6,9 +6,16 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  error_contract/ambient.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.7.0
+  Version: 1.8.0
   Description:
     Preflight, baseline gate, session dirty tracking for ambient enforcement.
+
+  New in v1.8.0:
+    • Edits are grouped by the project they lie in; a clean project settles only its own edits
+
+  New in v1.7.1:
+    • Drive-letter and UNC spellings of one project match; foreign edits never mean "all files"
+    • A forced gate ignores the stored session and says which files it checked
 
   New in v1.6.0:
     • Baseline keys without line numbers; legacy baselines migrate
@@ -37,14 +44,17 @@ import json
 import os
 import posixpath
 import re
+import subprocess
 import time
+from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterable, Optional
 
 from .detect import detect_project
 from .exclusions import CONFIG_FILE, CONFIG_KEY, load_exclusions
 from .models import Finding, ScanReport
-from .registry import resolve_project
+from .registry import _norm_path, _project_exemption, load_registry, resolve_project
 from .scanner import scan_project
 
 CODE_MARKERS = (
@@ -432,12 +442,18 @@ def mark_edit(
         state["dirty"] = True
         state["gate_blocks"] = 0  # a new edit earns a fresh gate run
         if path:
-            # normalize relative-ish
             p = path.replace("\\", "/")
+            if workspace_root and not _ABSOLUTE.match(p):
+                # One session can touch several projects: keep where a relative path belongs.
+                p = posixpath.join(workspace_root.replace("\\", "/"), p)
             files = list(state.get("edited_files") or [])
             if p not in files:
                 files.append(p)
             state["edited_files"] = files[-200:]
+        elif workspace_root:
+            # An edit that does not say where: the whole project counts as edited.
+            whole = list(state.get("whole_projects") or [])
+            state["whole_projects"] = whole if workspace_root in whole else [*whole, workspace_root]
         if workspace_root:
             state["workspace_root"] = workspace_root
         save_session_state(state, session_id)
@@ -448,26 +464,124 @@ def mark_edit(
 _ABSOLUTE = re.compile(r"^(?:[A-Za-z]:/|/)")
 
 
+@lru_cache(maxsize=None)
+def _drive_target(letter: str) -> str:
+    """Where a drive letter points (mapped share or subst folder), else the drive itself."""
+    drive = f"{letter}:"
+    if os.name != "nt":
+        return drive
+    try:
+        return Path(f"{drive}/").resolve().as_posix().rstrip("/")
+    except OSError:
+        return drive
+
+
+def _relative_to(roots: list[Path], raw: str) -> str | None:
+    """A recorded path relative to one of the spellings of a project root; None when it lies outside."""
+    fold = str.lower if os.name == "nt" else str
+    prefixes = {fold(r.as_posix().rstrip("/")) + "/" for r in roots}
+    text = posixpath.normpath(str(raw or "").strip().replace("\\", "/")) if raw else ""
+    if not text or text == "." or text.startswith("../"):
+        return None
+    if not _ABSOLUTE.match(text):
+        return text
+    spellings = [text]
+    if text[1:3] == ":/":
+        spellings.append(_drive_target(text[0]) + text[2:])
+    return next((s[len(p):] for s in spellings for p in prefixes if fold(s).startswith(p)), None)
+
+
 def _edited_relative(roots: list[Path], edited: list[str]) -> set[str]:
     """Edited paths as project-relative POSIX paths; empty and outside paths are dropped.
 
-    Pure string work: paths from the session state never reach the filesystem.
-    ``roots`` holds the workspace as given and as resolved (Z: may resolve to a UNC share).
+    Paths from the session state never reach the filesystem: only their drive letter is looked up.
+    ``roots`` holds the workspace as given and as resolved (Z: may resolve to a UNC share), and an
+    edit counts under its own spelling or under the share its drive letter is mapped to.
     """
-    fold = str.lower if os.name == "nt" else str
-    prefixes = {fold(r.as_posix().rstrip("/")) + "/" for r in roots}
-    out: set[str] = set()
-    for raw in edited:
-        text = posixpath.normpath(str(raw or "").strip().replace("\\", "/")) if raw else ""
-        if not text or text == "." or text.startswith("../"):
-            continue
-        if _ABSOLUTE.match(text) or text.startswith("//"):
-            prefix = next((p for p in prefixes if fold(text).startswith(p)), None)
-            if prefix is None:
-                continue
-            text = text[len(prefix):]
-        out.add(text)
-    return out
+    found = (_relative_to(roots, raw) for raw in edited)
+    return {rel for rel in found if rel is not None}
+
+
+@dataclass
+class EditedProject:
+    """What a session edited in one project; ``whole`` when an edit did not name its file."""
+
+    root: Path
+    files: dict[str, str] = field(default_factory=dict)  # as recorded -> resolved
+    whole: list[str] = field(default_factory=list)
+
+
+def _project_root(folder: Path, workspace: Path, registered: set[str]) -> Path | None:
+    """Nearest folder upwards that is a project: registered, exempt, or with a baseline of its own.
+
+    The workspace of the session counts too, but only below all of these: a session can sit in a
+    subfolder. Anything else is no project of ours, so nothing is checked or written there.
+    """
+    for candidate in (folder, *folder.parents):
+        if (candidate.as_posix().lower() in registered or _project_exemption(candidate)
+                or (candidate / ".error_contract" / "baseline.json").is_file()):
+            return candidate
+    inside = workspace == folder or workspace in folder.parents
+    return workspace if inside and is_code_project(workspace) else None
+
+
+def edited_projects(workspace: str | Path, state: dict[str, Any]) -> list[EditedProject]:
+    """The session's edits grouped by the project they lie in; gone files and foreign folders drop out.
+
+    Unlike ``_edited_relative`` this does ask the filesystem, on purpose: which project a file lies
+    in is a question about the folders above it. It only looks for project markers there, and the
+    gate reads nothing outside the project found.
+    """
+    here = Path(workspace).expanduser().resolve()
+    registered = {_norm_path(raw) for entry in load_registry().projects for raw in entry.paths}
+    projects: dict[Path, EditedProject] = {}
+    files = state.get("edited_files") or []
+    for raw in files:
+        path = (here / raw).resolve()
+        root = _project_root(path.parent, here, registered) if path.is_file() else None
+        if root:
+            projects.setdefault(root, EditedProject(root)).files[raw] = path.as_posix()
+    # Dirty without any record means an edit of unknown place: check where the session sits.
+    for raw in state.get("whole_projects") or ([] if files else [str(here)]):
+        root = _project_root((here / raw).resolve(), here, registered)
+        if root:
+            projects.setdefault(root, EditedProject(root)).whole.append(raw)
+    return list(projects.values())
+
+
+def clear_edits(session_id: str, files: Iterable[str], whole: Iterable[str]) -> None:
+    """Forget edits that are settled; the session stays dirty while others are left.
+
+    Loads the state again, so an edit recorded while the gate was scanning survives.
+    """
+    state = load_session_state(session_id)
+    files, whole = set(files), set(whole)
+    state["edited_files"] = [f for f in state.get("edited_files") or [] if f not in files]
+    state["whole_projects"] = [w for w in state.get("whole_projects") or [] if w not in whole]
+    state["dirty"] = bool(state["edited_files"] or state["whole_projects"])
+    save_session_state(state, session_id)
+
+
+def _git_changes(root: Path) -> set[str]:
+    """Files changed against HEAD plus untracked ones, project-relative; empty when git cannot tell."""
+    top = next((p for p in (root, *root.parents) if (p / ".git").exists()), None)
+    if top is None:
+        return set()
+    # Read-only on purpose: no index refresh, no hooks. NAS shares report a foreign owner, so trust this repo.
+    git = ["git", "--no-optional-locks", "-c", f"safe.directory={top.as_posix()}", "-c", "core.fsmonitor=false",
+           "-C", str(root)]
+    changed: set[str] = set()
+    for query in (["diff", "--name-only", "--relative", "--diff-filter=d", "--no-ext-diff", "-z", "HEAD"],
+                  ["ls-files", "--others", "--exclude-standard", "-z"]):
+        try:
+            run = subprocess.run([*git, *query], capture_output=True, timeout=60, check=False)
+        except (OSError, subprocess.SubprocessError):
+            return set()
+        if run.returncode != 0:
+            return set()
+        changed |= {os.fsdecode(name) for name in run.stdout.split(b"\0") if name}
+    # Our own state folder is no change of the project, even where nobody ignores it.
+    return {name for name in changed if not name.startswith(".error_contract/")}
 
 
 def gate(
@@ -477,10 +591,16 @@ def gate(
     only_edited: bool = True,
     include_info: bool = False,
     max_report: int = 20,
+    force: bool = False,
+    files: list[str] | None = None,
 ) -> dict[str, Any]:
     """Compare current scan vs baseline; optionally filter to edited files.
 
-    Returns ok=True if no NEW actionable findings.
+    Returns ok=True if no NEW actionable findings; ``scope`` says which files were checked.
+    The files come from the session: edits that all belong to other projects are a skip, and only
+    an edit recorded without a path means all files. A clean result settles this project's edits.
+    ``files`` names them instead ([] = all files) and ``force`` takes git's changes, else all
+    files; both leave the stored session alone.
     """
     root_p = Path(root).expanduser().resolve()
     out: dict[str, Any] = {
@@ -497,7 +617,8 @@ def gate(
         return out
 
     state = load_session_state(session_id)
-    if not state.get("dirty"):
+    from_session = files is None and not force
+    if from_session and not state.get("dirty"):
         out["skipped"] = True
         out["reason"] = "no_edits_this_session"
         return out
@@ -508,6 +629,31 @@ def gate(
         out["skipped"] = True
         out["reason"] = "error_contract_exempt"
         return out
+
+    roots = [Path(root).expanduser(), root_p]
+    recorded = (state.get("edited_files") or []) if from_session else files or []
+    edited = _edited_relative(roots, recorded)
+    whole = state.get("whole_projects") or [] if from_session else []
+    whole_here = [raw for raw in whole if _relative_to(roots, f"{raw}/x") is not None]
+    kind = "edited file(s)"
+    if force and files:
+        kind = "named file(s)"
+        if not any((root_p / rel).is_file() for rel in edited):
+            out["ok"] = False
+            out["summary"] = f"gate: FAIL - nothing checked, no such file in this project: {', '.join(files)}"
+            return out
+    elif force and only_edited:
+        kind = "changed file(s) from git"
+        edited = _git_changes(root_p)
+    elif whole_here:
+        edited = set()
+    elif only_edited and (recorded or whole) and not edited:
+        # Still dirty: the project these edits belong to has not been checked yet.
+        out["skipped"] = True
+        out["reason"] = "no_edits_in_this_project"
+        return out
+    out["scope"] = f"{len(edited)} {kind}" if only_edited and edited else "all files"
+
     if resolved["status"] == "known":
         pref = resolved["effective_prefix"]
     else:
@@ -531,10 +677,11 @@ def gate(
     if report.exclusions is not None:
         out["excluded"] = report.exclusions.excluded_count
 
-    edited = _edited_relative([Path(root).expanduser(), root_p], state.get("edited_files") or [])
     # Empty baseline file is valid (0 debt). Seeded late (no preflight), it takes only files
     # this session did not touch: the session's own findings never become baseline debt.
-    if not baseline_path(root_p).is_file():
+    # A forced check of all files has nothing to set aside, so it reports instead of seeding.
+    has_baseline = baseline_path(root_p).is_file()
+    if not has_baseline and (edited or not force):
         _write_baseline(root_p, report.profile.prefix,
                         [k for k, f in keyed(report.findings) if f.path.replace("\\", "/") not in edited])
         out["baseline_seeded"] = True
@@ -558,19 +705,22 @@ def gate(
 
     if new:
         out["ok"] = False
-        out["summary"] = _format_new(new, report.profile.prefix, max_report)
+        out["summary"] = _format_new(new, report.profile.prefix, max_report, out["scope"], root_p)
+        if not has_baseline and not out.get("baseline_seeded"):
+            out["summary"] += "\nNo baseline yet, so old findings count as new: error-contract baseline . accepts them."
     else:
         out["ok"] = True
-        # clean: clear dirty so we don't re-gate forever
-        state["dirty"] = False
-        # optionally absorb remaining? no - keep baseline; agent can snapshot
-        save_session_state(state, session_id)
+        if from_session:
+            # Settled here, but edits in other projects of this session stay open.
+            clear_edits(session_id, [raw for raw in recorded if _relative_to(roots, raw) is not None], whole_here)
     return out
 
 
-def _format_new(findings: list[Finding], prefix: str, limit: int) -> str:
+def _format_new(findings: list[Finding], prefix: str, limit: int, scope: str, root: Path) -> str:
     lines = [
-        f"Error Contract gate: {len(findings)} NEW violation(s) vs baseline (prefix={prefix}).",
+        f"Error Contract gate: {len(findings)} NEW violation(s) vs baseline in {root.name} "
+        f"(prefix={prefix}, checked: {scope}).",
+        f"Project folder: {root.as_posix()}",
         "Fix these before declaring the task complete (or justify + update baseline).",
         "",
     ]
@@ -582,7 +732,7 @@ def _format_new(findings: list[Finding], prefix: str, limit: int) -> str:
     if len(findings) > limit:
         lines.append(f"... +{len(findings) - limit} more")
     lines.append("")
-    lines.append("Commands: error-contract slap . | error-contract gate . | error-contract baseline .")
+    lines.append("Commands (in the project folder): error-contract slap . | error-contract gate . | error-contract baseline .")
     return "\n".join(lines)
 
 
@@ -597,8 +747,8 @@ def format_gate(result: dict[str, Any]) -> str:
         return f"gate: skip ({result.get('reason')})\n"
     if result.get("ok"):
         return (
-            f"gate: OK - no new violations "
-            f"(scanned={result.get('scanned')}, baseline_debt={result.get('existing_debt')}, "
+            f"gate: OK - no new violations (checked: {result.get('scope')}, "
+            f"scanned={result.get('scanned')}, baseline_debt={result.get('existing_debt')}, "
             f"excluded={result.get('excluded', 0)})\n"
         )
     return (result.get("summary") or "gate: FAIL") + "\n"

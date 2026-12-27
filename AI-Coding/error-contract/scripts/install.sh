@@ -3,7 +3,7 @@
 # Project: J. Apps - AI-Coding Tooling
 # Module: AI-Coding/error-contract / scripts/install.sh
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 1.7.0
+# Version: 1.8.0
 # Description: Installs Error Contract skills, hooks and the PATH wrapper.
 # New in v1.7.0: Installs the command too (pip) and fails when it is not the source version.
 # New in v1.0.0: Initial Linux and macOS installer for Codex and Grok.

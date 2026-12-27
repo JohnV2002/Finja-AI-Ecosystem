@@ -6,7 +6,7 @@
   Project: J. Apps - AI-Coding Tooling
   Module:  test_antigravity.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.7.0
+  Version: 1.8.0
   Description:
     Kimi and Antigravity installs, Antigravity hook payloads.
 
@@ -142,12 +142,12 @@ class AntigravityHooks(unittest.TestCase):
             self.assertEqual({}, json.loads(out))
 
     def test_stop_blocks_with_continue(self) -> None:
-        state = {"dirty": ["a.py"], "preflight": {"status": "known"}, "workspace_root": None}
+        state = {"dirty": True, "edited_files": []}
         with tempfile.TemporaryDirectory() as tmp:
-            state["workspace_root"] = str(Path(tmp).resolve())
-            with patch.object(hooks_runner, "is_code_project", return_value=True), \
-                 patch.object(hooks_runner, "load_session_state", return_value=state), \
+            Path(tmp, "pyproject.toml").write_text("[project]\nname='p'\n", encoding="utf-8")
+            with patch.object(hooks_runner, "load_session_state", return_value=state), \
                  patch.object(hooks_runner, "save_session_state"), \
+                 patch.object(hooks_runner, "clear_edits"), \
                  patch.object(hooks_runner, "gate", return_value={"ok": False, "summary": "new finding"}):
                 out = run_hook("stop", {"conversationId": "c3", "cwd": tmp, "terminationReason": "NO_TOOL_CALL"})
         self.assertEqual({"decision": "continue", "reason": "new finding"}, json.loads(out))
