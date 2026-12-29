@@ -6,7 +6,7 @@
   Project: Finja - Twitch Interactivity Suite
   Module:  jcomm / receiver.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.6.0
+  Version: 1.7.2
   Description: Framework-neutral receiver: declared action, signature,
                permission and schema in one call (rules C1-C6).
 

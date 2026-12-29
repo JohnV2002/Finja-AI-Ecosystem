@@ -57,6 +57,20 @@
       "port": 8022
     },
     {
+      "action": "music.opinion.v1",
+      "method": "POST",
+      "path": "/opinion",
+      "schema": "contracts/communication/music.opinion.v1.json",
+      "params_schema": null,
+      "max_bytes": 2048,
+      "callers": [
+        "finja-nerven-zentrale-v3"
+      ],
+      "transport": "tls",
+      "state_changing": true,
+      "port": 8022
+    },
+    {
       "action": "diagnostics.probe.v1",
       "method": "GET",
       "path": "/diagnostics/probe",

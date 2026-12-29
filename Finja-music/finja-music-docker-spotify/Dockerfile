@@ -2,7 +2,7 @@
 #  Project: Finja Cloud Musik API Docker - Dockerfile
 #  Module: finja-music-docker-spotify
 #  Author: J. Apps (JohnV2002 / Sodakiller1)
-#  Version: 1.6.0
+#  Version: 1.7.2
 #  Description: Dockerfile for the Music API service.
 #
 #  ✨ New in 1.5.0:

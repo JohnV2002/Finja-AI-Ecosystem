@@ -34,6 +34,11 @@
       "code": "FINJA-542",
       "name": "MusicTokenStoreError",
       "source": "core/exceptions.py"
+    },
+    {
+      "code": "FINJA-552",
+      "name": "MusicLookupError",
+      "source": "core/exceptions.py"
     }
   ]
 }

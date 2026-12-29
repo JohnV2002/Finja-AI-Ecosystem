@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Body of POST /opinion",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title",
+    "artist"
+  ],
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "artist": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Only the song, never anything about the person who named it."
+    }
+  }
+}

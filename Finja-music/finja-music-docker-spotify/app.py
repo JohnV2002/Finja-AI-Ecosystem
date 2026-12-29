@@ -7,11 +7,21 @@
   Project: Finja - Twitch Interactivity Suite
   Module: finja-music-docker-spotify
   Author: J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.6.0
+  Version: 1.7.2
   Description: Core logic for Spotify integration, knowledge base
                lookups, and reaction generation.
 
-  ✨ New in 1.6.0:
+  ✨ New in 1.7.2:
+    • The usual spelling of an artist wins, too, so a typing mistake is no new song
+
+  📜 Changelog 1.7.1:
+    • MusicBrainz is asked again when it is busy, and the usual spelling of a title wins
+
+  📜 Changelog 1.7.0:
+    • POST /opinion: what Finja thinks of a song that somebody names. She learns new ones for good,
+      without a name and without a date; MusicBrainz says whether there is such a song (FINJA-552)
+
+  📜 Changelog 1.6.0:
     • The songs of earlier versions are taken over into today's memory, once, from
       memory.json and from import/*.json; the originals stay in old_songs.json
     • What Finja loves stays: feelings no longer fade, and a dislike is remembered
@@ -97,13 +107,17 @@ from core.exceptions import (
     MusicDockerApiUnexpectedError,
     MusicDockerDiagnosticsProbeError,
     MusicDockerLoopError,
+    MusicLookupError,
     MusicTokenStoreError,
     SpotifyReauthorizationRequiredError,
 )
+from core.musicbrainz import MusicBrainz
 from core.openbao import MusicVault
-from core.song_memory import adopt, normalize, overall_score, same_artist
+from core.song_memory import FEELINGS, adopt, artist_feeling, normalize, overall_score, same_artist
 from jcomm import Accepted, Receiver, Refusal, env_keys
 from listening_stats import average_listen_seconds
+
+VERSION = "1.7.2"
 
 # --- Paths & Config ---
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -141,7 +155,7 @@ def _report_analytics_problem(problem: dict) -> None:
     log(f"{error.code} {error} context={error.context}")
 
 
-_analytics_config, _analytics_problem = AnalyticsConfig.from_environment(SCRIPT_DIR, settings, version="1.6.0")
+_analytics_config, _analytics_problem = AnalyticsConfig.from_environment(SCRIPT_DIR, settings, version=VERSION)
 analytics = AnalyticsSender(_analytics_config, root=SCRIPT_DIR, on_failure=_report_analytics_problem)
 _last_reported: Dict[str, float] = {}
 
@@ -316,6 +330,8 @@ def detect_special_version_tags(title: str) -> Optional[str]:
 
 # --- Memory (simple JSON), Decay, Tails ---
 MEM_CFG = cfg.get("memory", {})
+# The Spotify loop and the questions of others both change the memory: one after the other, or a song gets lost.
+MEMORY_LOCK = threading.RLock()
 
 
 def load_mem() -> Optional[dict]:
@@ -849,6 +865,10 @@ def _update_memory_score(ment: dict, ctx: str, tier: str):
     c["score"] = max(-10.0, min(10.0, c.get("score", 0.0) + score_delta))
 
 def compute_reaction(title:str, artists:str) -> Tuple[str,str]:
+    with MEMORY_LOCK:
+        return _compute_reaction(title, artists)
+
+def _compute_reaction(title:str, artists:str) -> Tuple[str,str]:
     """Core logic to determine reaction and genre for a song."""
     # Refactored for S3776: Reduced complexity by extracting sub-logic
     ctx, profile = active_context()
@@ -908,6 +928,43 @@ def compute_reaction(title:str, artists:str) -> Tuple[str,str]:
 
     RESULT_CACHE.set(key, (reaction, genres))
     return reaction, genres
+
+# --- What she thinks of a song that somebody names ---
+musicbrainz = MusicBrainz(settings.get("MUSICBRAINZ_CONTACT", ""), VERSION)
+
+
+def known_opinion(title: str, artist: str) -> Optional[dict]:
+    """What she has decided before. Asking again never changes it, so nobody can talk her into a song by repeating it."""
+    memory = load_mem()
+    if memory is None:
+        raise MusicDockerApiUnexpectedError("Finja's song memory could not be read, so she has no opinion")
+    forced, saying = match_special(title, artist)
+    entry = memory.get(memory_key(title, artist, find_kb_entry(title, artist)))
+    if not forced and not entry:
+        return None
+    return {"feeling": forced or tier_from_score(overall_score(entry)), "saying": saying or "", "new": False}
+
+
+def first_opinion(title: str, artist: str) -> dict:
+    """She hears of it for the first time and decides once: like the other songs of this artist, or by chance as always.
+
+    Kept are the song and her feeling, forever, but not who has named it and not when.
+    """
+    with MEMORY_LOCK:
+        if known := known_opinion(title, artist):  # somebody else was faster
+            return known
+        memory = load_mem() or {}
+        average = artist_feeling(memory, artist)
+        feeling = tier_from_score(average) if average is not None else "neutral"
+        if feeling == "neutral":
+            policy = REACTIONS.get("unknown_policy", {})
+            feeling = secrets.SystemRandom().choices(FEELINGS, weights=[policy.get("like", 0.35), policy.get("neutral", 0.4), policy.get("dislike", 0.25)])[0]
+        score = {"love": THRESH.get("love", 9), "like": THRESH.get("like", 3), "neutral": 0.1, "dislike": THRESH.get("dislike", -3), "hate": THRESH.get("hate", -9)}[feeling]
+        memory[memory_key(title, artist, find_kb_entry(title, artist))] = {
+            "contexts": {CONTEXTS.get("default_profile", "neutral"): {"seen": 1, "score": score, "last_seen": 0}}, "title": title, "artist": artist}
+        save_mem(memory)
+    return {"feeling": feeling, "saying": "", "new": True}
+
 
 # --- Helpers for tick_loop (Refactored for S3776) ---
 def _init_new_song_state(title: str, artists: str, ctx: str, now: float) -> Tuple[float, float, float, dict]:
@@ -1051,6 +1108,21 @@ def signed_call(request: Request) -> Accepted:
 
 
 SignedCall = Annotated[Accepted, Depends(signed_call)]
+MAX_BODY_BYTES = 2048
+
+
+async def signed_body(request: Request) -> Accepted:
+    """The same for a question with a body; its values are checked against the schema before anybody uses them."""
+    body = b""
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_BODY_BYTES:
+            raise Refusal("too-large")
+    query = request.url.query
+    return receiver.check(request.method, request.url.path + (f"?{query}" if query else ""), request.headers, body)
+
+
+SignedBody = Annotated[Accepted, Depends(signed_body)]
 
 
 @app.exception_handler(Refusal)
@@ -1098,11 +1170,33 @@ def root():
 
 @app.get("/health")
 def health():
-    return {"ok": True, "time": datetime.now(timezone.utc).isoformat(), "spotify": dict(SPOTIFY_STATE)}
+    return {"ok": True, "time": datetime.now(timezone.utc).isoformat(), "spotify": dict(SPOTIFY_STATE),
+            "musicbrainz": "ready" if musicbrainz.ready else "no contact"}
 
 @app.get("/get/Finja")
 def get_finja(_call: SignedCall):
     return JSONResponse(current_output)
+
+
+@app.post("/opinion")
+def opinion(call: SignedBody):
+    """What Finja thinks of a song that somebody has named.
+
+    Body: title and artist. Returns {"found": false}, or the song, her feeling (love, like, neutral, dislike, hate),
+    whether she has just heard of it for the first time, and her own line for a few special songs.
+    502 when MusicBrainz cannot be asked about a song that she does not know.
+    """
+    title, artist = call.data["title"].strip(), call.data["artist"].strip()
+    if known := known_opinion(title, artist):
+        return {"found": True, "title": title, "artist": artist, "id": "", **known}
+    try:
+        song = musicbrainz.find(title, artist)
+    except MusicLookupError as exc:
+        report_throttled(exc)
+        return JSONResponse(status_code=502, content={"error": {"code": exc.code}})
+    if song is None:
+        return {"found": False}
+    return {"found": True, "title": song.title, "artist": song.artist, "id": song.id, **first_opinion(song.title, song.artist)}
 
 
 @app.get("/get/songs")

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "title": "Error Code Legend",
-  "updated_at": "2026-12-29T15:41:37+00:00",
+  "updated_at": "2026-12-29T19:17:56+00:00",
   "description": "Public source of truth for every structured error code in this repository. Runtime implementations may remain module-local.",
   "namespaces": {
     "COMM": {
@@ -1065,6 +1065,18 @@
           "to_inbox": true,
           "introduced": "2026-12-29T15:41:37+00:00",
           "updated_at": "2026-12-29T15:41:37+00:00"
+        },
+        "552": {
+          "name": "MusicLookupError",
+          "owner": "finja-music-docker-spotify",
+          "module": "finja-music-docker",
+          "category": "tool",
+          "description": "MusicBrainz could not be asked about a song.",
+          "source": "Finja-music/finja-music-docker-spotify/core/exceptions.py",
+          "base_class": "AppError",
+          "to_inbox": true,
+          "introduced": "2026-12-29T19:17:56+00:00",
+          "updated_at": "2026-12-29T19:17:56+00:00"
         },
         "600": {
           "name": "PipelineError",

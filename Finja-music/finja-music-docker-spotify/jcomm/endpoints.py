@@ -6,7 +6,7 @@
   Project: Finja - Twitch Interactivity Suite
   Module:  jcomm / endpoints.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.6.0
+  Version: 1.7.2
   Description: Endpoint control (rule C12): a receiver listens only on
                declared ports and scopes, a caller only calls a safe
                endpoint from its runtime configuration.
