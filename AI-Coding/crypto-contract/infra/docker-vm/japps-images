@@ -4,24 +4,68 @@
 # Module: AI-Coding/crypto-contract / infra/docker-vm/japps-images
 # Author: J. Apps (JohnV2002 / Sodakiller1)
 # Version: 0.9.0
-# Description: Image pins of the deployed projects for Flare's update watch, readable without root
+# Description: Images on this host for Flare's update watch, readable without root
 #   (a narrow sudo rule allows only this script).
+# New in v0.9.0: also asks Docker for the images of all running containers, so a new app is
+#   found without being listed anywhere.
 # New in v0.4.0: first version; prints only *IMAGE* keys whose value is an image reference.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.
 # ============================================================================
 #
 # Usage: japps-images
-#   -> one line per pin: <project> <KEY> <image[@sha256:digest]>
-# No other key and no value that is not an image reference is ever printed.
+#   -> one line per image: <project> <KEY> <image[@sha256:digest]> [<version>]
+#      KEY is the pin's name from the project's .conf, or RUNNING_IMAGE for a running container.
+#      <version> comes from the image's own label when its tag does not name one (latest).
+#      "<project> UNREADABLE_IMAGE -" = a container whose image name cannot be passed on.
+# No other key, no environment variable and no value that is not an image reference is printed.
+# Images built on this host exist in no registry and are left out; their base image is a pin.
 set -euo pipefail
 shopt -s nullglob
-for conf in /etc/japps/projects/*.conf; do
-    project="$(basename "$conf" .conf)"
-    [[ "$project" =~ ^[a-z0-9-]{1,40}$ ]] || continue
-    while IFS='=' read -r key value; do
-        [[ "$key" =~ ^[A-Z0-9_]*IMAGE[A-Z0-9_]*$ ]] || continue
-        value="${value%\"}"; value="${value#\"}"; value="${value%\'}"; value="${value#\'}"
-        [[ "$value" =~ ^[a-z0-9][a-z0-9._/:-]{0,200}(@sha256:[0-9a-f]{64})?$ ]] || continue
-        printf '%s %s %s\n' "$project" "$key" "$value"
-    done < "$conf"
-done
+REF='^[a-z0-9][a-z0-9._/:-]{0,200}(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[0-9a-f]{64})?$'
+
+pins() {
+    local conf project key value
+    for conf in "${JAPPS_PROJECTS:-/etc/japps/projects}"/*.conf; do
+        project="$(basename "$conf" .conf)"
+        [[ "$project" =~ ^[a-z0-9-]{1,40}$ ]] || continue
+        while IFS='=' read -r key value; do
+            [[ "$key" =~ ^[A-Z0-9_]*IMAGE[A-Z0-9_]*$ ]] || continue
+            value="${value%\"}"; value="${value#\"}"; value="${value%\'}"; value="${value#\'}"
+            [[ "$value" =~ $REF ]] || continue
+            printf '%s %s %s\n' "$project" "$key" "$value"
+        done < "$conf"
+    done
+}
+
+running() {
+    local ids containers images
+    ids="$(docker ps -q --no-trunc)"
+    [ -n "$ids" ] || return 0
+    # Only these fields leave docker inspect: a container's environment holds secrets.
+    # shellcheck disable=SC2086 # container ids are hex, one per word
+    containers="$(docker inspect -f '[{{json (index .Config.Labels "com.docker.compose.project")}},{{json .Name}},{{json .Config.Image}},{{json .Image}}]' $ids)"
+    # An image that was deleted under its container is missing here and ends up as UNREADABLE_IMAGE.
+    # shellcheck disable=SC2046
+    images="$(docker image inspect -f '[{{json .Id}},{{json .RepoTags}},{{json .RepoDigests}},{{json (index .Config "Labels")}}]' \
+        $(jq -r '.[3]' <<<"$containers" | sort -u) 2>/dev/null || true)"
+    jq -rn --arg ref "$REF" --slurpfile c <(printf '%s' "$containers") --slurpfile i <(printf '%s' "$images") '
+        def has_tag: (split("/")[-1] // "") | contains(":");
+        ($i | map({key: .[0], value: {tags: (.[1] // []), digests: (.[2] // []), version: ((.[3] // {})["org.opencontainers.image.version"] // "")}}) | from_entries) as $img
+        | $c[] | . as [$compose, $name, $used, $id] | $img[$id] as $m
+        | select($m == null or ($m.digests | length) > 0)
+        | ((if ($compose // "") != "" then $compose else $name end) | ascii_downcase | ltrimstr("/")
+            | gsub("[^a-z0-9-]"; "-") | .[0:40]) as $project
+        | (if $m == null then "" elif ($used | test("^(sha256:)?[0-9a-f]{12,64}$")) then ($m.tags[0] // $m.digests[0]) else $used end) as $full
+        | ($full | split("@")[0] // "") as $plain
+        | (if ($plain | has_tag) then ($plain | sub(":[^:/]*$"; "")) else $plain end) as $repo
+        | (if ($full | contains("@")) then ($full | split("@")[1])
+           else ((($m.digests // []) | map(select(startswith($repo + "@")))[0]) // ($m.digests // [])[0] // "@-" | split("@")[1]) end) as $digest
+        | ($plain + "@" + $digest) as $out
+        | (if ($plain | has_tag) then ($plain | split(":")[-1]) else "" end) as $tag
+        | (if ($tag | test("^v?[0-9]")) or (($m.version // "") | test("^v?[0-9][A-Za-z0-9.+_-]{0,40}$") | not) then "" else " " + $m.version end) as $version
+        | if $project != "" and ($out | test($ref)) then "\($project) RUNNING_IMAGE \($out)\($version)"
+          else "\(if $project == "" then "unknown" else $project end) UNREADABLE_IMAGE -" end'
+}
+
+pins
+running | sort -u

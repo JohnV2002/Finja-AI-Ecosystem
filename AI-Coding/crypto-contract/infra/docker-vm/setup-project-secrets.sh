@@ -25,7 +25,8 @@ echo "==> AppRole project-${PROJECT} (read-only, bound to ${DOCKER_VM_IP})"
 ssh trust-vm "bash -s" <<EOF
 set -euo pipefail
 . /etc/profile.d/openbao.sh
-bao auth list -format=json | grep -q '"approle/"' || bao auth enable approle >/dev/null
+auths=\$(bao auth list -format=json)
+case "\$auths" in *'"approle/"'*) ;; *) bao auth enable approle >/dev/null ;; esac
 bao policy write project-${PROJECT} - >/dev/null <<'P'
 path "secret/data/projects/${PROJECT}" { capabilities = ["read"] }
 P

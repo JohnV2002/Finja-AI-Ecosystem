@@ -1,0 +1,16 @@
+# ============================================================================
+# Project: J. Apps - AI-Coding Tooling
+# Module: AI-Coding/crypto-contract / infra/docker-vm/convertx/project.conf.example
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 0.9.0
+# Description: Host settings of the convertx project, installed as /etc/japps/projects/convertx.conf.
+#   The *_IMAGE pins live here so Flare's update watch can read them (japps-images).
+# New in v0.9.0: first version (move from the NAS app catalog to the workload VM).
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+# ============================================================================
+DIR=/home/<user>/convertx
+COMPOSE_FILES=-f docker-compose.yml
+APP_BIND=127.0.0.1
+APP_DATA=/srv/japps-data/convertx
+SECRETS=none
+CONVERTX_IMAGE=ghcr.io/c4illin/convertx:v0.20.0@sha256:6259e0c1e063120b1ddbc6937372a83be58182b2c9dc82264f58e100907b3e51
