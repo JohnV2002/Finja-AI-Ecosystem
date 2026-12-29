@@ -4,12 +4,15 @@
 # Author: J. Apps (JohnV2002 / Sodakiller1)
 # Version: 0.9.0
 # Description: Homebox (home inventory) on the workload VM, image pinned by digest, no registration.
+# New in v0.9.0: Homebox 0.27.1 (security fixes; its database cannot go back, so switch with
+#   update.sh). It needs HBOX_AUTH_API_KEY_PEPPER, which comes from OpenBao. The image brings
+#   its own healthcheck.
 # New in v0.2.0: first version (Security Era phase 3b); port bound to HOMEBOX_BIND (host config).
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.
 # ============================================================================
 services:
   homebox:
-    image: ghcr.io/sysadminsmedia/homebox@sha256:cd5ab1669c37625b55be7758bd54dc2d2d6146db61c510322d0378312783a9b7  # v0.21.0
+    image: ghcr.io/sysadminsmedia/homebox:0.27.1@sha256:9d0b64776c694f018c0ca06faf52105a33ca376024f46bb58e6ab0e2b728bb61
     container_name: homebox
     environment:
       HBOX_MODE: production
@@ -18,6 +21,9 @@ services:
       HBOX_STORAGE_CONN_STRING: file:///?no_tmp_dir=true
       HBOX_STORAGE_PREFIX_PATH: data
       HBOX_DATABASE_SQLITE_PATH: /data/homebox.db?_pragma=busy_timeout=2000&_pragma=journal_mode=WAL&_fk=1&_time_format=sqlite
+    env_file:
+      - path: /run/japps/homebox/.env
+        format: raw
     ports:
       - "${HOMEBOX_BIND:-127.0.0.1}:3100:7745"
     volumes:
@@ -30,5 +36,5 @@ services:
     security_opt:
       - no-new-privileges:true
     pids_limit: 128
-    mem_limit: 256m
+    mem_limit: 512m
     restart: unless-stopped
