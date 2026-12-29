@@ -2,7 +2,7 @@
 Project: Finja Chat System
 Module: finja-chat / test_flare_onboarding.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 2.7.0
+Version: 2.7.1
 Description: The song server starts without Spotify credentials, reports unexpected failures
     with structured codes, and its owner-only probe and analytics behave as Flare expects.
 New in v2.5.0: First version.
@@ -95,3 +95,11 @@ def test_a_missing_setting_gets_an_env_fingerprint_so_flare_asks_a_person() -> N
     assert event is not None
     assert event["error"]["fingerprint"].startswith("env-config-")
     assert event["error"]["affected_file"] == "spotify_request_server_env.py"
+
+
+def test_every_container_has_a_healthcheck() -> None:
+    """Docker and Flare only notice a hanging service that is asked regularly."""
+    compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    services = compose.split("\nservices:\n", 1)[1]
+    assert services.count("container_name:") == 3
+    assert services.count("    healthcheck:\n") == 3
