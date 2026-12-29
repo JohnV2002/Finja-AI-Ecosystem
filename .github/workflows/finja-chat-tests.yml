@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.10", "3.11"]
+        python-version: ["3.11", "3.14"]
 
     steps:
       - name: Check out code
@@ -46,8 +46,8 @@ jobs:
           python -m pip install --upgrade pip
           # httpx2: recent Starlette releases require this for TestClient
           # (used by test_spotify_request_server.py's FastAPI test client).
-          pip install pytest pytest-cov pytest-mock httpx2
-          pip install flask flask-cors fastapi uvicorn pydantic spotipy python-dotenv httpx
+          pip install pytest pytest-cov pytest-mock httpx2 httpx
+          pip install -r requirements.txt
 
       - name: Run command_bridge tests
         working-directory: ./finja-chat
@@ -56,13 +56,13 @@ jobs:
 
       - name: Run spotify_request_server tests
         working-directory: ./finja-chat
-        env:
-          # Mock credentials for testing environment
-          SPOTIPY_CLIENT_ID: "test_client_id"
-          SPOTIPY_CLIENT_SECRET: "test_client_secret"
-          SPOTIPY_REDIRECT_URI: "http://localhost:8888/callback"
         run: |
           pytest test_spotify_request_server.py -v --tb=short
+
+      - name: Run OpenBao storage and expiry tests
+        working-directory: ./finja-chat
+        run: |
+          pytest test_spotify_vault.py test_request_expiry.py -v --tb=short
 
       - name: Run startup script sanity checks
         working-directory: ./finja-chat
@@ -71,13 +71,6 @@ jobs:
 
       - name: Generate coverage report
         working-directory: ./finja-chat
-        env:
-          # Same mock credentials as the dedicated spotify step above --
-          # needed here too because pytest re-imports spotify_request_server_env.py,
-          # which instantiates a real SpotifyOAuth() at module level.
-          SPOTIPY_CLIENT_ID: "test_client_id"
-          SPOTIPY_CLIENT_SECRET: "test_client_secret"
-          SPOTIPY_REDIRECT_URI: "http://localhost:8888/callback"
         run: |
           pytest test_*.py --cov=. --cov-branch --cov-report=term --cov-report=xml
 
@@ -88,7 +81,7 @@ jobs:
           path: finja-chat/coverage.xml
 
       - name: Upload coverage reports to Codecov
-        uses: codecov/codecov-action@v7
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: finja-chat/coverage.xml

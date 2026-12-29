@@ -6,7 +6,7 @@
 
   Project: Finja - Twitch Interactivity Suite
   Author: J. Apps (JohnV2002 / Sodakiller1)
-  Version: 2.6.0
+  Version: 2.7.0
   Description: Unit tests for Spotify song request server.
 
   ✨ New in 2.4.1:
@@ -52,9 +52,8 @@
 import pytest
 import importlib
 from fastapi.testclient import TestClient
-from unittest.mock import Mock, patch, MagicMock
-import time
-from typing import Generator, Dict, Any
+from unittest.mock import patch, MagicMock
+from typing import Generator
 
 
 # ==============================================================================
@@ -62,11 +61,10 @@ from typing import Generator, Dict, Any
 # ==============================================================================
 
 @pytest.fixture(scope="module", autouse=True)
-def load_server_without_real_spotify_credentials() -> Generator:
+def load_server_without_real_spotify_credentials() -> None:
     """Import the server with its OAuth constructor isolated from real credentials."""
     with patch("spotipy.oauth2.SpotifyOAuth", return_value=MagicMock()):
         importlib.import_module("spotify_request_server_env")
-    yield
 
 
 @pytest.fixture(autouse=True)
@@ -155,19 +153,17 @@ def reset_cooldowns():
     This fixture automatically runs before each test to ensure
     cooldowns from previous tests don't affect new tests.
     """
-    from spotify_request_server_env import cooldown, pending, user_pending_count
+    from spotify_request_server_env import cooldown, pending
     
     # Clear all state
     cooldown.clear()
     pending.clear()
-    user_pending_count.clear()
     
     yield
     
     # Clean up after test
     cooldown.clear()
     pending.clear()
-    user_pending_count.clear()
 
 
 # ==============================================================================
@@ -558,7 +554,8 @@ class TestSongRequests:
             assert "finja" in data
             # Check for the actual "nohit" message from finja_reply
             # (Production keeps German user-facing messages, real stream audience)
-            assert "nix" in data["finja"].lower() and "gefunden" in data["finja"].lower()
+            assert "nix" in data["finja"].lower()
+            assert "gefunden" in data["finja"].lower()
 
 
 # ==============================================================================

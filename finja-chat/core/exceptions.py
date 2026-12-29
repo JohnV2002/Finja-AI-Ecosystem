@@ -6,9 +6,12 @@
   Project: Finja AI Ecosystem
   Module:  finja-chat / core/exceptions.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 2.6.0
+  Version: 2.7.0
   Description:
     Structured runtime errors owned and used by the Finja Chat module.
+
+  New in v2.7.0:
+    - FINJA-541 (settings or Spotify token in OpenBao not reachable)
 
   New in v2.5.0:
     - FINJA-103 (Spotify not configured), FINJA-513 (song request failed unexpectedly),
@@ -134,3 +137,15 @@ class AnalyticsDeliveryError(AppError):
 
     code_num = 512
     to_inbox = False
+
+
+# --- FINJA-541 [tool] owner=finja-chat module=finja-chat ---
+# Ledger-reserved: do not reuse this number under prefix FINJA
+class SpotifyTokenStoreError(AppError):
+    """FINJA-541: The chat's settings or Spotify token could not be read from or written to OpenBao."""
+
+    code_num = 541
+
+    def __init__(self, message: str = "Spotify token storage in OpenBao failed.", **kw: Any) -> None:
+        super().__init__(message, module=kw.pop("module", "finja-chat"), **kw)
+

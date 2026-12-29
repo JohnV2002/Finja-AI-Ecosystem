@@ -5,8 +5,12 @@
 #
 #   Project: Finja - Twitch Interactivity Suite
 #   Author: J. Apps (JohnV2002 / Sodakiller1)
-#   Version: 2.6.0
+#   Version: 2.7.0
 #   Description: HTTP bridge between Twitch bot and VPet Desktop Pet plugin.
+#
+#   ✨ New in 2.7.0:
+#     • In Docker only the panel's own address may send commands (FINJA_CHAT_ALLOWED_ORIGINS);
+#       bodies are limited to one short command
 #
 #   ✨ New in 2.5.0:
 #     • Host and port come from FINJA_CHAT_HOST / FINJA_CHAT_BRIDGE_PORT (Docker);
@@ -48,20 +52,29 @@
 #   Licensed under the MIT License.
 # ==============================================================================
 
+import os
+import time
+from pathlib import Path
+
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-import time
+
+from jcomm import check_bind
 
 # ==============================================================================
 # Flask Application Setup
 # ==============================================================================
 
 # Initialize Flask application as command bridge
+# No CSRF token needed: there are no cookies or logins, commands are only taken as JSON (which makes
+# browsers ask first), and the origins below decide which pages may send them.
 app = Flask(__name__)  # NOSONAR
+app.config['MAX_CONTENT_LENGTH'] = 8192
 
-# Enable CORS to allow requests from bot running on different port
-# This is necessary because the bot runs on a different origin
-CORS(app)  # NOSONAR
+# The bot panel runs on a different port, so its origin has to be allowed.
+# Local default stays open; the container lists only the overlay/panel origins.
+ALLOWED_ORIGINS = [item.strip() for item in os.getenv("FINJA_CHAT_ALLOWED_ORIGINS", "*").split(",") if item.strip()]
+CORS(app, origins=ALLOWED_ORIGINS or "*")
 
 # ==============================================================================
 # Global State
@@ -105,7 +118,7 @@ def receive_command():
     data = request.json
     
     # Validate that request contains valid JSON
-    if not data:
+    if not isinstance(data, dict) or not data:
         return jsonify({
             "status": "error",
             "message": "Request must be JSON"
@@ -115,8 +128,7 @@ def receive_command():
     command = data.get('command')
     
     # Validate that command field exists and is not empty
-    if command:
-        print(f"Command received: {command}")
+    if set(data) == {"command"} and isinstance(command, str) and 0 < len(command) <= 1024:
         
         # Update global state with new command and current timestamp
         latest_command = {
@@ -177,17 +189,7 @@ if __name__ == '__main__':
         This is a simple in-memory bridge suitable for local development.
         For production, consider using a proper message queue or database.
     """
-    import os
-
     host = os.getenv("FINJA_CHAT_HOST", "127.0.0.1")
     port = int(os.getenv("FINJA_CHAT_BRIDGE_PORT", "8091"))
-    print(f"Starting Command Bridge on http://{host}:{port} ...")
-    print("Endpoints:")
-    print("  POST /command - Receive commands from bot")
-    print("  GET  /command - Retrieve commands for VPet")
-    print("\nPress CTRL+C to stop the server.")
-    
-    # Start Flask development server
-    # Note: Not suitable for production deployment
-    # For production, use gunicorn or uwsgi
+    check_bind(Path(__file__).parent, host, port)
     app.run(host=host, port=port, debug=False)

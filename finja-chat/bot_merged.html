@@ -4,7 +4,7 @@
 <!--                                                                        -->
 <!--   Project: Finja - Twitch Interactivity Suite                          -->
 <!--   Author: JohnV2002 (J. Apps / Sodakiller1)                            -->
-<!--   Version: 2.6.0                                                       -->
+<!--   Version: 2.7.0                                                       -->
 <!--   Description: Bot control panel (Twitch connection, commands, LLM,    -->
 <!--                OBS sync, song requests) -- see index_merged.html for   -->
 <!--                the actual OBS overlay.                                -->
@@ -66,7 +66,7 @@
     label{ display:block; font-size:12px; opacity:.85; margin-top:8px }
     input, textarea{ width:100%; padding:8px 10px; border-radius:10px; border:1px solid #364057; background:#0b0f1a; color:#eaf1ff; font:inherit }
     textarea{ min-height: 80px; resize: vertical; }
-    .btn{ display:inline-block; margin-top:10px; padding:10px 12px; border-radius:10px; background:#2a6cff; color:#fff; border:0; cursor:pointer }
+    .btn{ display:inline-block; margin-top:10px; padding:10px 12px; border-radius:10px; background:#2054cb; color:#fff; border:0; cursor:pointer }
     .btn.alt{ background:#444 }
     .btn:disabled{ cursor:wait; opacity:.55 }
     .status{ margin-top:10px; padding:8px 10px; border:1px solid #2b3447; border-radius:10px; background:#0b0f1a }
@@ -82,7 +82,7 @@
     /* Pretty Commands Panel */
     .cmds {
       margin: 16px;
-      background: rgba(255,255,255,.04);
+      background: #191e29;
       border: 1px solid rgba(255,255,255,.08);
       border-radius: 12px;
       padding: 12px 14px;
@@ -117,15 +117,15 @@
   <div class="card">
     <div class="row">
       <div>
-        <label>Channel</label>
+        <label for="channel">Channel</label>
         <input id="channel" placeholder="deinchannel" value="sodakiller1">
       </div>
       <div>
-        <label>Bot Username</label>
+        <label for="botuser">Bot Username</label>
         <input id="botuser" placeholder="lexi_chat_bot" value="lexi_chat_bot">
       </div>
     </div>
-    <label>Twitch Client-ID (öffentliche Twitch-App)</label>
+    <label for="twitch_client_id">Twitch Client-ID (öffentliche Twitch-App)</label>
     <input id="twitch_client_id" placeholder="Twitch Client-ID" autocomplete="off" />
     <button class="btn" id="authorizeBtn">Twitch dauerhaft autorisieren</button>
     <div id="twitch_auth_status" class="status">Noch nicht geprüft.</div>
@@ -135,7 +135,7 @@
     </div>
     <details>
       <summary>Legacy OAuth (kein Auto-Refresh)</summary>
-      <label>OAuth (Format: <code>oauth:xxxxxxxxxxxxxxxx</code>)</label>
+      <label for="oauth">OAuth (Format: <code>oauth:xxxxxxxxxxxxxxxx</code>)</label>
       <input id="oauth" placeholder="oauth:..." type="password" />
     </details>
     <button class="btn" id="connectBtn">Verbinden</button>
@@ -180,18 +180,18 @@
 
     <div class="row">
         <div>
-            <label>OpenWebUI URL</label>
+            <label for="llm_url">OpenWebUI URL</label>
             <input id="llm_url" placeholder="http://localhost:3000">
         </div>
         <div>
-            <label>Model ID</label>
+            <label for="llm_model">Model ID</label>
             <input id="llm_model" placeholder="llama3:latest">
         </div>
     </div>
-    <label>OpenWebUI API Key</label>
+    <label for="llm_key">OpenWebUI API Key</label>
     <input id="llm_key" type="password" placeholder="Dein API Key...">
 
-    <label>System Prompt (Anweisung für die KI)</label>
+    <label for="llm_system_prompt">System Prompt (Anweisung für die KI)</label>
     <textarea id="llm_system_prompt">Du bist Lexi, eine fröhliche und hilfsbereite Katze und die Streamerin eines Twitch-Kanals. Antworte kurz, freundlich und direkt auf die Nachrichten der User im Chat. Sprich die User immer mit ihrem Namen an.</textarea>
 
     <button class="btn" id="llm_save_settings">Einstellungen speichern</button>
@@ -202,33 +202,33 @@
     <h2 style="margin:0 0 8px 0;color:#7aa2ff">OBS Sync</h2>
     <div class="row">
       <div>
-        <label>OBS WS Adresse</label>
+        <label for="obs_addr">OBS WS Adresse</label>
         <input id="obs_addr" placeholder="ws://127.0.0.1:4455" value="ws://127.0.0.1:4455">
       </div>
       <div>
-        <label>OBS Passwort</label>
+        <label for="obs_pass">OBS Passwort</label>
         <input id="obs_pass" placeholder="••••••••" type="password">
       </div>
     </div>
     <div class="row">
       <div>
-        <label>Browser-Quelle (Name in OBS)</label>
+        <label for="obs_input">Browser-Quelle (Name in OBS)</label>
         <input id="obs_input" placeholder="Finja Overlay">
       </div>
       <div>
-        <label>Overlay-URL (Basis)</label>
+        <label for="obs_overlay_url">Overlay-URL (Basis)</label>
         <input id="obs_overlay_url" placeholder="http://127.0.0.1:8088/index_merged.html">
         <small>Die Parameter (channel, theme, …) hängt der Bot automatisch an.</small>
       </div>
     </div>
     <div class="row">
       <div>
-        <label>Song-Request-Server</label>
+        <label for="sr_server_url">Song-Request-Server</label>
         <input id="sr_server_url" placeholder="http://127.0.0.1:8099">
         <small>Leer = lokal. Läuft Finja Chat auf der VM: http://VM-ADRESSE:8099</small>
       </div>
       <div>
-        <label>VPet-Bridge</label>
+        <label for="vpet_bridge_url">VPet-Bridge</label>
         <input id="vpet_bridge_url" placeholder="http://127.0.0.1:8091">
         <small>Leer = lokal. Läuft Finja Chat auf der VM: http://VM-ADRESSE:8091</small>
       </div>
@@ -286,13 +286,17 @@ $("oauth").value = "";
 const twitchAuth = new FinjaTwitchAuth.TwitchAuthManager();
 $("twitch_client_id").value = twitchAuth.getClientId();
 $("obs_addr").value = localStorage.getItem("finja_obs_addr") || "ws://127.0.0.1:4455";
-$("obs_pass").value = localStorage.getItem("finja_obs_pass") || "";
+localStorage.removeItem("finja_obs_pass");
 $("obs_input").value = localStorage.getItem("finja_obs_input") || "";
 $("obs_overlay_url").value = localStorage.getItem("finja_obs_overlay_url") || "";
 $("sr_server_url").value = localStorage.getItem("finja_sr_server_url") || "";
 $("vpet_bridge_url").value = localStorage.getItem("finja_vpet_bridge_url") || "";
 /* Song-request server and VPet bridge: local by default, or wherever Finja Chat runs (VM). */
-const serviceBase = (key, fallback) => (localStorage.getItem(key) || fallback).replace(/\/+$/, "");
+const serviceBase = (key, fallback) => {
+  let base = localStorage.getItem(key) || fallback;
+  while (base.endsWith("/")) base = base.slice(0, -1);
+  return base;
+};
 ["sr_server_url", "vpet_bridge_url"].forEach((id) => {
   $(id).addEventListener("change", () => {
     localStorage.setItem(`finja_${id}`, $(id).value.trim());
@@ -305,7 +309,7 @@ const VPET_BRIDGE_ENABLED = true; // Auf false setzen, um die Bridge zu deaktivi
 const VPET_BRIDGE_URL = `${serviceBase("finja_vpet_bridge_url", "http://127.0.0.1:8091")}/command`;
 
 // Funktion zum Prüfen, ob VPet aktiviert ist
-const vpetEnabled = () => localStorage.getItem("finja_vpet_enabled") === 'true' || true;
+const vpetEnabled = () => localStorage.getItem("finja_vpet_enabled") !== "false";
 
 async function sendToVpetBridge(command) {
   if (!vpetEnabled()) return;
@@ -342,7 +346,6 @@ async function connectOBS(){
     await obs.connect(addr, pass);
     obsReady = true;
     localStorage.setItem("finja_obs_addr", addr);
-    localStorage.setItem("finja_obs_pass", pass);
     localStorage.setItem("finja_obs_input", $("obs_input").value.trim());
     localStorage.setItem("finja_obs_overlay_url", $("obs_overlay_url").value.trim());
     log(`OBS verbunden: ${addr}`, "ok");
@@ -1049,8 +1052,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
 /* ========== Neue Einstellungen speichern ========== */
 document.addEventListener('DOMContentLoaded', function() {
-  $('vpet_enabled').checked = localStorage.getItem("finja_vpet_enabled") === 'true' || true;
-  $('sr_enabled').checked = localStorage.getItem("finja_sr_enabled") === 'true' || true;
+  $('vpet_enabled').checked = localStorage.getItem("finja_vpet_enabled") !== "false";
+  $('sr_enabled').checked = localStorage.getItem("finja_sr_enabled") !== "false";
 });
 
 $('save_settings').onclick = function() {
@@ -1123,7 +1126,7 @@ $('sr_moderated').onchange = function () {
 
   // Local cooldown (client-side), default 120s, overridable via ?srcd=<seconds>
   const qs = new URLSearchParams(location.search||"");
-  const LOCAL_CD_MS = Math.max(0, (parseInt(qs.get("srcd") || "120", 10) || 120) * 1000);
+  const LOCAL_CD_MS = Math.max(0, (Number.parseInt(qs.get("srcd") || "120", 10) || 120) * 1000);
   const lastByUser = new Map();
   function onLocalCooldown(user, flags){
     if (!LOCAL_CD_MS) return false;
