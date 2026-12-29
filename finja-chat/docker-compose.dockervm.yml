@@ -1,7 +1,7 @@
 # Project: Finja Chat System
 # Module: container / docker-compose.dockervm.yml
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 2.7.0
+# Version: 2.7.1
 # Description: Overrides for the hardened workload VM.
 # New in v2.7.0: the song server signs in to OpenBao itself. The files address, ca.crt,
 #   collector-ca.crt, collector-route.yml, role_id and secret_id live in ~/.config/finja-chat-bao.

@@ -6,7 +6,7 @@
 
   Project: Finja - Twitch Interactivity Suite
   Author: J. Apps (JohnV2002 / Sodakiller1)
-  Version: 2.7.0
+  Version: 2.7.1
   Description: Robust moderated Song Request server for Spotify + Finja replies.
 
   ✨ New in 2.7.0:
@@ -151,7 +151,7 @@ def _report_analytics_problem(problem: Dict[str, Any]) -> None:
     LOGGER.warning("%s", error.code)
 
 
-_analytics_config, _analytics_problem = AnalyticsConfig.from_environment(PROJECT_ROOT, settings, version="2.7.0")
+_analytics_config, _analytics_problem = AnalyticsConfig.from_environment(PROJECT_ROOT, settings, version="2.7.1")
 analytics = AnalyticsSender(_analytics_config, root=PROJECT_ROOT, on_failure=_report_analytics_problem)
 
 

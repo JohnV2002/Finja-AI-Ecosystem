@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-chat / core/spotify_vault.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 2.7.0
+Version: 2.7.1
 Description: OpenBao KV v2 storage for the Spotify authorization and refreshed tokens.
 New in v2.7.0: Project-scoped AppRole, verified TLS and versioned token writes.
 Copyright (c) 2026 J. Apps - Licensed under the MIT License.

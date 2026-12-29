@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-chat / test_spotify_vault.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 2.7.0
+Version: 2.7.1
 Description: Settings and Spotify token in OpenBao: what is read, written, refused and reported.
 New in v2.7.0: First version.
 Copyright (c) 2026 J. Apps - Licensed under the MIT License.
