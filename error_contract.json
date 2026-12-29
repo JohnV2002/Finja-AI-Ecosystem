@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "title": "Error Code Legend",
-  "updated_at": "2026-12-17T18:30:44+00:00",
+  "updated_at": "2026-12-29T11:52:20+00:00",
   "description": "Public source of truth for every structured error code in this repository. Runtime implementations may remain module-local.",
   "namespaces": {
     "COMM": {
@@ -1006,6 +1006,18 @@
           "introduced": "2026-10-26T18:43:41+00:00",
           "updated_at": "2026-10-26T18:43:41+00:00"
         },
+        "541": {
+          "name": "SpotifyTokenStoreError",
+          "owner": "finja-chat",
+          "module": "finja-chat",
+          "category": "tool",
+          "description": "Spotify token storage in OpenBao failed.",
+          "source": "finja-chat/core/exceptions.py",
+          "base_class": "AppError",
+          "to_inbox": true,
+          "introduced": "2026-12-29T11:52:20+00:00",
+          "updated_at": "2026-12-29T11:52:20+00:00"
+        },
         "600": {
           "name": "PipelineError",
           "owner": "finja",
@@ -1474,5 +1486,11 @@
         }
       }
     }
-  }
+  },
+  "scan_exclude": [
+    {
+      "path": "finja-chat/jcomm/**",
+      "reason": "Vendored jcomm runtime; communication-contract gate checks upstream identity."
+    }
+  ]
 }
