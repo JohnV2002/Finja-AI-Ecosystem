@@ -1,11 +1,13 @@
-# 💬 Finja Chat System — v2.6.0
+# 💬 Finja Chat System — v2.7.0
 *OBS Chat Overlay + Bot Panel + Song Requests — cute, fast, Gen-Z approved. 💙*
 
-[![Version](https://img.shields.io/badge/version-2.6.0-blue.svg)](https://github.com/JohnV2002/Finja-AI-Ecosystem/tree/main/finja-chat)
+[![Version](https://img.shields.io/badge/version-2.7.0-blue.svg)](https://github.com/JohnV2002/Finja-AI-Ecosystem/tree/main/finja-chat)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](../LICENSE)
-[![Python](https://img.shields.io/badge/python-3.10+-yellow.svg)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/python-3.11+-yellow.svg)](https://www.python.org/)
 
-> **✨ New in v2.6.0:**
+> **New in v2.7.0** — Song requests expire after 30 minutes in memory. OpenBao manages Spotify credentials and token refreshes. The three containers share a hash-locked image.
+>
+> **Changelog v2.6.0:**
 > - **Hardened host override:** `docker-compose.dockervm.yml` layers the hardened workload host on top of `docker-compose.yml`: settings come from a file the host renders from OpenBao into RAM (`/run/japps/<project>/.env`), the root filesystem is read-only and the LAN bind address is host configuration, never committed.
 >
 > **Changelog v2.5.0:**
@@ -179,7 +181,7 @@ HTTP bridge for VPet Desktop Pet integration.
 
 ### Prerequisites
 
-- **Python 3.10+** (recommended)
+- **Python 3.11+** (the container runs 3.14)
 - **Node.js** (optional, for development)
 - **OBS Studio** with WebSocket plugin v5
 - **Spotify Premium** account (for song requests)
@@ -196,7 +198,7 @@ cd finja-chat
 For the full setup (including song requests):
 
 ```bash
-pip install fastapi uvicorn spotipy python-dotenv
+pip install -r requirements.txt
 ```
 
 For testing:
@@ -221,23 +223,20 @@ The server will start on `http://127.0.0.1:8088`
 
 ---
 
-## 🐳 Docker (v2.5.0)
+## 🐳 Docker
 
 ```bash
-cp .env.example .env            # set FINJA_CHAT_PYTHON_BASE_IMAGE (digest-pinned)
+export FINJA_CHAT_PYTHON_BASE_IMAGE=<digest-pinned-python-image>
 docker compose up -d --build    # overlay :8088, VPet bridge :8091, songs :8099
 ```
 
-- Spotify keys go into `private/.env`; the token cache lives on the `finja-chat-private`
-  volume. Without keys the server still starts and reports `FINJA-103`.
+- The song server reads its scoped AppRole and TLS CA from a read-only mount. OpenBao KV v2 holds the OAuth client settings and refreshed token.
 - Ports listen on loopback unless `FINJA_CHAT_BIND` is the host's private LAN address.
   Running on another machine: load the overlay and panel from `http://HOST:8088/...` in
   OBS, enter `http://HOST:8099` and `http://HOST:8091` in the panel's two new fields and
   list the panel origin in `FINJA_CHAT_ALLOWED_ORIGINS`. OBS itself stays `ws://127.0.0.1:4455`
   because the panel runs inside OBS on your PC.
-- `FINJA_CHAT_ANALYTICS_ENABLED=true` sends errors, CPU and RAM to the Analytics Collector
-  (container joins the external `flare-finja-private` network); Flare's signal gateway turns
-  repeated errors into repair cards.
+- Optional analytics uses the chat signing key and the TLS collector endpoint held in OpenBao.
 
 ## ⚙️ Configuration
 
@@ -316,33 +315,25 @@ For AI chat responses:
 1. Go to [Spotify Developer Dashboard](https://developer.spotify.com/dashboard)
 2. Create a new app
 3. Note your **Client ID** and **Client Secret**
-4. Add redirect URI: `http://localhost:8080/callback`
+4. Add redirect URI: `https://127.0.0.1:8080/callback`
 
-**2. Create `.env` file:**
+**2. Configure OpenBao**
 
-Copy `.env.example` to `private/.env` (the `private/` folder is never committed —
-that's where all local secrets/credentials live):
+The service reads the files `address`, `ca.crt`, `role_id` and `secret_id` from its read-only mount. Local launches can point `FINJA_CHAT_BAO_DIR` to an equivalent directory. The dedicated role can read `secret/finja-chat/settings` and read or update `secret/finja-chat/spotify`. The latter stores the authorized Spotipy token object under the field `token`; refreshes use KV version checks.
 
-```env
-# Spotify Credentials
-SPOTIPY_CLIENT_ID=your_client_id_here
-SPOTIPY_CLIENT_SECRET=your_client_secret_here
-SPOTIPY_REDIRECT_URI=http://localhost:8080/callback
+Store `SPOTIPY_CLIENT_ID`, `SPOTIPY_CLIENT_SECRET` and `SPOTIPY_REDIRECT_URI` in the settings record. Spotify requires the account owner's consent before playback control works. Keep OAuth codes, refresh tokens and AppRole credentials out of terminal output and chat.
 
-# Song Request Settings
-SR_COOLDOWN_SECS=120
-SR_FORCE_NOW=false
-SR_MAX_PENDING_PER_USER=1
-# false = auto-filter mode (popularity/label check, auto-queues if it passes)
-# true  = full moderation queue (!accept/!deny/!rq)
-SR_MODERATED=false
-SR_MIN_POPULARITY=15
+Optional settings in the same record: `SR_COOLDOWN_SECS`, `SR_MODERATED`, `SR_FORCE_NOW`, `SR_MAX_PENDING_PER_USER`, `SR_MIN_POPULARITY`, `SPOTIFY_DEVICE_NAME` and `SPOTIFY_DEVICE_ID`. Restart the song server after a change.
 
-# Optional: Preferred Device
-SPOTIFY_DEVICE_NAME=My Computer
-# OR
-SPOTIFY_DEVICE_ID=abc123def456
+**Authorize Spotify once** (the token goes straight into OpenBao, the server picks it up without a restart):
+
+```bash
+docker exec -it finja-chat-songs python authorize_spotify.py
 ```
+
+Open the printed address, allow access, then paste the address of the page Spotify sends you to. That page does not load, which is expected. The paste stays invisible.
+
+Pending requests, display names and cooldowns live in process memory. Pending requests expire after 30 minutes and the application creates no backups of them. A restart clears the queue.
 
 **3. Start the server:**
 
@@ -353,7 +344,7 @@ start_server_with_env.bat
 
 **Linux/Mac:**
 ```bash
-python -m dotenv run -- uvicorn spotify_request_server_env:app --port 8099 --reload
+python spotify_request_server_env.py
 ```
 
 **4. Verify it's running:**
@@ -462,6 +453,7 @@ Chat/
 ├── index_merged.html               # OBS overlay
 ├── commands.html                   # Commands overlay
 ├── spotify_request_server_env.py   # Song request server
+├── authorize_spotify.py            # One-time Spotify login, token into OpenBao
 ├── command_bridge.py               # VPet bridge
 ├── start_static_server.bat         # Windows overlay/panel launcher
 ├── start_server_with_env.bat       # Windows SR server launcher
@@ -470,8 +462,7 @@ Chat/
 ├── test_batch_files.py             # Launcher script tests
 ├── test_twitch_auth.js             # OAuth/rotation unit tests
 ├── .env.example                    # Environment template (safe to share)
-├── private/                        # NEVER synced/committed -- real .env,
-│                                    # personal scratch files, local cache
+├── private/                        # NEVER synced/committed -- personal scratch files
 └── readme.md                       # This file
 ```
 
@@ -563,14 +554,14 @@ All files have been validated with:
 
 **Problem:** "No active device" error
 - **Solution:** Open Spotify on any device and play a song briefly
-- **Alternative:** Set `SPOTIFY_DEVICE_NAME` or `SPOTIFY_DEVICE_ID` in `.env`
+- **Alternative:** Set `SPOTIFY_DEVICE_NAME` or `SPOTIFY_DEVICE_ID` in the runtime settings
 
 **Problem:** Search returns no results
 - **Solution:** Try direct Spotify link instead
 - **Check:** Your Spotify API credentials are correct
 
 **Problem:** Server won't start
-- **Solution:** Check `.env` file exists and has correct format
+- **Solution:** Check that the OpenBao mount is readable and the AppRole can read the chat settings
 - **Check:** Install all dependencies: `pip install -r requirements.txt`
 - **Check:** Port 8099 is not already in use
 
@@ -625,7 +616,7 @@ OAuth access/refresh tokens and Spotify secrets provide account access. Treat th
 1. **Never** include them in screenshots
 2. **Never** paste them in public Discord/chat
 3. **Never** commit them to GitHub
-4. **Always** use `.env` files for local development
+4. **Keep** Spotify credentials and tokens in OpenBao only
 5. **Never** enter a Twitch Client Secret in the browser panel
 6. **Use only the minimal Twitch scopes** (`chat:read`, `chat:edit`)
 
@@ -659,6 +650,19 @@ All new features should include tests:
 
 ---
 
+## 💖 Acknowledgments
+
+- **ComfyJS** — Twitch chat integration
+- **Spotipy** — Spotify API wrapper
+- **FastAPI** — Modern Python web framework
+- **OBS Studio** — Streaming software
+- **7TV, BTTV, FFZ** — Emote platforms
+
+---
+
+*Finja says: "Stay hydrated, Chat 💙"*
+
+
 ## 📄 License
 
 **MIT** © J. Apps (JohnV2002 / Sodakiller1) — full text: repository root [`LICENSE`](../LICENSE).
@@ -674,17 +678,3 @@ Character / brand rules and non-MIT modules: root [README — License & Usage](.
 - Email: [contact@jappshome.de](mailto:contact@jappshome.de)
 - Website: [jappshome.de](https://jappshome.de)
 - Support: [buymeacoffee.com/J.Apps](https://buymeacoffee.com/J.Apps)
-
----
-
-## 💖 Acknowledgments
-
-- **ComfyJS** — Twitch chat integration
-- **Spotipy** — Spotify API wrapper
-- **FastAPI** — Modern Python web framework
-- **OBS Studio** — Streaming software
-- **7TV, BTTV, FFZ** — Emote platforms
-
----
-
-*Finja says: "Stay hydrated, Chat 💙"*

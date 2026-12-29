@@ -6,8 +6,14 @@
 
   Project: Finja - Twitch Interactivity Suite
   Author: J. Apps (JohnV2002 / Sodakiller1)
-  Version: 2.6.0
+  Version: 2.7.0
   Description: Robust moderated Song Request server for Spotify + Finja replies.
+
+  ✨ New in 2.7.0:
+    - Settings, Spotify credentials and the refreshed token come from OpenBao (FINJA-541
+      when it cannot be reached); no .env file is read any more
+    - Requests, names and cooldowns live in memory only and expire after 30 minutes
+    - The diagnostics probe and the AI-talk bridge use signed requests (jcomm)
 
   ✨ New in 2.5.0:
     - Runs in Docker: host, port and allowed origins come from the environment
@@ -54,21 +60,24 @@
 import os
 import time
 import re
-import signal
-import sys
+import asyncio
+from threading import RLock
 import urllib.parse
-import urllib.request
+import requests
 from contextlib import asynccontextmanager
 from typing import Dict, Tuple, List, Any, Optional
 import logging
-import secrets
+from jcomm import Receiver, Refusal, call_endpoint, check_bind, env_keys, sign_request, call_event
+from jcomm.errors import EndpointNotDeclared
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from spotipy import Spotify
-from spotipy.oauth2 import SpotifyOAuth, CacheFileHandler
+from spotipy.oauth2 import SpotifyOAuth
+from core.spotify_vault import SpotifyVault
 from spotipy.exceptions import SpotifyException
 
 from analytics_sender import AnalyticsConfig, AnalyticsSender
@@ -85,39 +94,34 @@ from core.exceptions import (
 # Environment Configuration
 # ==============================================================================
 
-# Load environment variables from .env file -- lives in private/ (never
-# committed/synced to GitHub), not next to this script anymore.
-try:
-    from dotenv import load_dotenv
-    _ENV_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "private", ".env")
-    load_dotenv(_ENV_PATH)
-except ImportError as e:
-    print(f"[warn] dotenv not available: {e}")
-except Exception as e:
-    print(f"[warn] dotenv not loaded: {e}")
+# The workload reads its scoped OpenBao settings into process memory.
+vault = SpotifyVault(os.getenv("FINJA_CHAT_BAO_DIR", "/run/secrets/finja-chat"))
+settings = vault.settings()
+
+
+def option(name: str, default: str = "") -> str:
+    """A chat setting: from OpenBao, for local runs from the process environment."""
+    return str(settings.get(name) or os.getenv(name) or default).strip()
+
 
 # Spotify API configuration
 SPOTIFY_SCOPES = "user-read-playback-state user-modify-playback-state"
 
 # Song request configuration
-COOLDOWN_SECS = int(os.getenv("SR_COOLDOWN_SECS", "120"))
+COOLDOWN_SECS = int(option("SR_COOLDOWN_SECS", "120"))
 # false = auto-filter mode (popularity/label check, no manual queue)
 # true  = full moderation queue (!accept/!deny/!rq)
-MODERATED = os.getenv("SR_MODERATED", "false").lower() == "true"
-FORCE_NOW_ON_ACCEPT = os.getenv("SR_FORCE_NOW", "false").lower() == "true"
-MAX_PENDING_PER_USER = int(os.getenv("SR_MAX_PENDING_PER_USER", "1"))
+MODERATED = option("SR_MODERATED", "false").lower() == "true"
+FORCE_NOW_ON_ACCEPT = option("SR_FORCE_NOW", "false").lower() == "true"
+MAX_PENDING_PER_USER = int(option("SR_MAX_PENDING_PER_USER", "1"))
 
 # Optional device preferences
-PREFERRED_DEVICE_NAME = os.getenv("SPOTIFY_DEVICE_NAME", "").strip()
-PREFERRED_DEVICE_ID = os.getenv("SPOTIFY_DEVICE_ID", "").strip()
+PREFERRED_DEVICE_NAME = option("SPOTIFY_DEVICE_NAME")
+PREFERRED_DEVICE_ID = option("SPOTIFY_DEVICE_ID")
 
 # Finja AI-talk bridge (policy-gated -- browser page must not hold
 # OpenWebUI/OpenRouter credentials itself, everything goes through the
 # command-bridge which decides if AI talk is currently enabled)
-FINJA_BRIDGE_URL = os.getenv(
-    "FINJA_BRIDGE_URL", "http://127.0.0.1:8051/api/twitch/command-bridge"
-).strip()
-FINJA_BRIDGE_TOKEN = os.getenv("FINJA_BRIDGE_TOKEN", "").strip()
 FINJA_ASK_REPLY_DISABLED = os.getenv(
     "FINJA_ASK_REPLY_DISABLED",
     "@{user} AI chat is disabled on Twitch for safety/legal reasons. Use the "
@@ -125,7 +129,7 @@ FINJA_ASK_REPLY_DISABLED = os.getenv(
 ).strip()
 
 # Auto-filter thresholds (only active when MODERATED=false)
-MIN_POPULARITY = int(os.getenv("SR_MIN_POPULARITY", "15"))  # 0-100, below this -> decline
+MIN_POPULARITY = int(option("SR_MIN_POPULARITY", "15"))  # 0-100, below this -> decline
 LABEL_BLACKLIST: set = {
     "ncs", "nocopyrightsounds", "ncs release",
     "monstercat ncs", "monstercat uncaged",
@@ -133,41 +137,34 @@ LABEL_BLACKLIST: set = {
 }
 NAME_BLACKLIST_KEYWORDS: list = ["[ncs release]", "(ncs release)", "ncs release"]
 
-# Environment validation
-print("[env] SPOTIPY_CLIENT_ID present:", bool(os.getenv("SPOTIPY_CLIENT_ID")))
-if os.getenv("SPOTIPY_REDIRECT_URI"):
-    print("[env] SPOTIPY_REDIRECT_URI:", os.getenv("SPOTIPY_REDIRECT_URI"))
-
 # ==============================================================================
 # Spotify Client Initialization
 # ==============================================================================
 
 LOGGER = logging.getLogger("finja_chat.song_requests")
 PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
-_TOKEN_CACHE = os.getenv("SPOTIFY_TOKEN_CACHE", "").strip() or _ENV_PATH.replace(".env", ".cache")
 
 
 def _report_analytics_problem(problem: Dict[str, Any]) -> None:
     error = AnalyticsDeliveryError(str(problem.get("message") or "analytics delivery failed"),
                                    reason=problem.get("reason"), retry=problem.get("retry"))
-    LOGGER.warning("%s %s context=%s", error.code, error, error.context)
+    LOGGER.warning("%s", error.code)
 
 
-_analytics_config, _analytics_problem = AnalyticsConfig.from_environment(PROJECT_ROOT, version="2.6.0")
+_analytics_config, _analytics_problem = AnalyticsConfig.from_environment(PROJECT_ROOT, settings, version="2.7.0")
 analytics = AnalyticsSender(_analytics_config, root=PROJECT_ROOT, on_failure=_report_analytics_problem)
 
 
 def report_failure(error: AppError) -> None:
     """One structured line in the log and, when analytics is on, one error.occurrence event."""
-    LOGGER.error("%s %s context=%s", error.code, error, error.context)
+    LOGGER.error("%s", error.code)
     analytics.record_exception(error)
 
 
 class _LazySpotify:
     """Builds the Spotify client on first use, so the server starts without credentials.
 
-    The token cache lives in private/ (never synced) or wherever SPOTIFY_TOKEN_CACHE points
-    (the container keeps it on a volume).
+    OpenBao owns the Spotify client credentials and the refreshable token.
     """
 
     def __init__(self) -> None:
@@ -175,17 +172,19 @@ class _LazySpotify:
 
     def _get(self) -> Spotify:
         if self._client is None:
-            if not os.getenv("SPOTIPY_CLIENT_ID"):
-                raise SpotifyNotConfiguredError(
-                    "Spotify ist nicht konfiguriert: SPOTIPY_CLIENT_ID fehlt in der .env", setting="SPOTIPY_CLIENT_ID")
+            keys = ("SPOTIPY_CLIENT_ID", "SPOTIPY_CLIENT_SECRET", "SPOTIPY_REDIRECT_URI")
+            if not all(settings.get(key) for key in keys):
+                raise SpotifyNotConfiguredError("Spotify ist nicht konfiguriert", setting="spotify")
             self._client = Spotify(auth_manager=SpotifyOAuth(
-                scope=SPOTIFY_SCOPES,
-                open_browser=False,
-                cache_handler=CacheFileHandler(cache_path=_TOKEN_CACHE),
+                client_id=settings[keys[0]], client_secret=settings[keys[1]],
+                redirect_uri=settings[keys[2]], scope=SPOTIFY_SCOPES,
+                open_browser=False, cache_handler=vault,
             ))
         return self._client
 
     def __getattr__(self, name: str) -> Any:
+        if name.startswith("_"):
+            raise AttributeError(name)
         return getattr(self._get(), name)
 
 
@@ -200,8 +199,13 @@ async def _lifespan(_: FastAPI):
     if _analytics_problem:
         _report_analytics_problem({"message": "analytics stays off", "reason": _analytics_problem})
     analytics.start()
-    yield
-    analytics.stop()
+    cleaner = asyncio.create_task(expire_while_idle())
+    try:
+        yield
+    finally:
+        cleaner.cancel()
+        await asyncio.gather(cleaner, return_exceptions=True)
+        analytics.stop()
 
 
 app = FastAPI(title="Finja SongRequest v2 (Moderated)", lifespan=_lifespan)
@@ -231,8 +235,9 @@ class ChatCommand(BaseModel):
         is_mod: Whether user is a moderator
         is_broadcaster: Whether user is the broadcaster
     """
-    user: str
-    message: str
+    model_config = ConfigDict(extra="forbid")
+    user: str = Field(max_length=128)
+    message: str = Field(max_length=2048)
     is_mod: bool = False
     is_broadcaster: bool = False
 
@@ -247,7 +252,37 @@ cooldown: Dict[str, float] = {}
 pending: Dict[int, Dict[str, Any]] = {}
 
 # User pending count tracker: username -> count
-user_pending_count: Dict[str, int] = {}
+state_lock = RLock()
+REQUEST_TTL = 30 * 60
+
+
+def expire_requests():
+    cutoff = now()
+    with state_lock:
+        for rid in [rid for rid, item in pending.items() if item["ts"] + REQUEST_TTL <= cutoff]:
+            del pending[rid]
+        kept = min(COOLDOWN_SECS, REQUEST_TTL)
+        for user in [user for user, timestamp in cooldown.items() if timestamp + kept <= cutoff]:
+            del cooldown[user]
+
+
+async def expire_while_idle():
+    while True:
+        expire_requests()
+        await asyncio.sleep(1)
+
+
+def pending_items():
+    with state_lock:
+        expire_requests()
+        return sorted(pending.items())
+
+
+def take_request(rid):
+    with state_lock:
+        expire_requests()
+        return pending.pop(rid, None)
+
 
 # Next request ID counter
 _next_id = 1
@@ -277,21 +312,30 @@ def finja_twitch_talk_reply(user: str, question: str) -> str:
     Returns:
         A chat-safe reply string
     """
-    if not FINJA_BRIDGE_TOKEN:
+    if not settings.get("FINJA_BRIDGE_KEY"):
         return FINJA_ASK_REPLY_DISABLED.format(user=user)
-
+    started = time.monotonic()
+    status = None
     try:
-        query = urllib.parse.urlencode({"token": FINJA_BRIDGE_TOKEN})
-        sep = "&" if "?" in FINJA_BRIDGE_URL else "?"
-        req = urllib.request.Request(
-            f"{FINJA_BRIDGE_URL}{sep}{query}", headers={"Accept": "application/json"}
-        )
-        with urllib.request.urlopen(req, timeout=2.5) as resp:
-            import json
-            data = json.loads(resp.read().decode("utf-8"))
-    except Exception as e:
-        print(f"[finja-bridge] unavailable: {e}")
+        url = call_endpoint("FINJA_BRIDGE_URL", settings)
+        target = urllib.parse.urlsplit(url).path or "/"
+        key = env_keys(environ={"JCOMM_KEY_CHAT":settings["FINJA_BRIDGE_KEY"]})["chat"]
+        headers = sign_request("GET", target, b"", key_id="finja-chat", key=key)
+        response = requests.get(url, headers=headers, allow_redirects=False, timeout=2.5,
+                                verify=settings.get("FINJA_BRIDGE_CA_FILE") or True)
+        status = response.status_code
+        if status != 200:
+            return FINJA_ASK_REPLY_DISABLED.format(user=user)
+        data = response.json()
+        if not isinstance(data, dict):
+            return FINJA_ASK_REPLY_DISABLED.format(user=user)
+    except (requests.RequestException, EndpointNotDeclared, ValueError):
         return FINJA_ASK_REPLY_DISABLED.format(user=user)
+    finally:
+        if analytics.enabled:
+            latency = (time.monotonic() - started) * 1000
+            analytics.enqueue(call_event("finja-chat", "finja-command-bridge", "twitch.policy.v1",
+                                         latency, status=status, failure=None if status else "unavailable"))
 
     if not data.get("ai_talk_enabled"):
         return FINJA_ASK_REPLY_DISABLED.format(user=user)
@@ -344,7 +388,7 @@ def finja_reply(
         return (
             "📵 Finja: Ich finde kein aktives Spotify-Gerät. "
             "Öffne Spotify auf deinem PC/Handy und starte kurz einen Song, "
-            "dann probier's nochmal. (Tipp: SPOTIFY_DEVICE_NAME/ID in .env setzen, wenn du willst.)"
+            "dann probier's nochmal. (Tipp: SPOTIFY_DEVICE_NAME/ID in den Einstellungen setzen, wenn du willst.)"
         )
     if kind == "filtered_popularity":
         return f"❌ Finja: Sorry {user}, '{title}' ist zu unbekannt für die Queue. Versuch was Bekannteres! 🎵"
@@ -359,13 +403,15 @@ def finja_reply(
 
 def on_cooldown(user: str) -> bool:
     """Checks if a user is currently on cooldown."""
-    timestamp = cooldown.get(user.lower(), 0)
-    return now() - timestamp < COOLDOWN_SECS
+    with state_lock:
+        expire_requests()
+        return user.lower() in cooldown
 
 
 def set_cooldown(user: str) -> None:
     """Sets cooldown timestamp for a user."""
-    cooldown[user.lower()] = now()
+    with state_lock:
+        cooldown[user.lower()] = now()
 
 
 def can_act(is_mod: bool, is_broadcaster: bool) -> bool:
@@ -455,12 +501,9 @@ def search_track_uri(query: str) -> str:
             uri = items[0].get("uri", "")
             return uri if uri else ""
 
-    except SpotifyException as e:
-        print(f"[Spotify] Search error for '{query}': {e}")
     except Exception as e:
         report_failure(SongRequestUnexpectedError("Track search failed", operation="search", cause=e))
 
-    print(f"[Spotify] No results for: {query}")
     return ""
 
 
@@ -485,8 +528,7 @@ def track_title_from_uri(uri: str) -> str:
 
         return f"{track_name} – {artists or '?'}"
 
-    except SpotifyException as e:
-        print(f"[track_title_from_uri] Spotify error: {e}")
+    except SpotifyException:
         return f"(Fehler bei {uri})"
     except Exception as e:
         report_failure(SongRequestUnexpectedError("Track title lookup failed", operation="track_title", cause=e))
@@ -497,8 +539,7 @@ def list_devices() -> List[Dict[str, Any]]:
     """Lists all available Spotify devices."""
     try:
         result: Any = sp.devices()
-    except SpotifyException as e:
-        print(f"[devices] Spotify error: {e}")
+    except SpotifyException:
         return []
     except Exception as e:
         report_failure(SongRequestUnexpectedError("Device list failed", operation="devices", cause=e))
@@ -594,7 +635,7 @@ def add_to_queue(uri: str) -> Tuple[bool, Optional[str]]:
 
     except SpotifyException as e:
         error_msg = str(e)
-        print(f"[add_to_queue] Spotify error: {error_msg}")
+
         if "NO_ACTIVE_DEVICE" in error_msg or "No active device found" in error_msg:
             return False, "NO_ACTIVE_DEVICE"
         # Generic client-facing code — do not leak raw Spotify/HTTP exception text.
@@ -615,7 +656,7 @@ def force_play_now(uri: str) -> Tuple[bool, Optional[str]]:
 
     except SpotifyException as e:
         error_msg = str(e)
-        print(f"[force_play_now] Spotify error: {error_msg}")
+
         if "NO_ACTIVE_DEVICE" in error_msg or "No active device found" in error_msg:
             return False, "NO_ACTIVE_DEVICE"
         return False, "SPOTIFY_PLAY_FAILED"
@@ -634,23 +675,31 @@ async def structured_error(_request: Any, exc: AppError):
     from fastapi.responses import JSONResponse
 
     report_failure(exc)
-    return JSONResponse(status_code=500, content={"error": {"code": exc.code, "message": str(exc)}})
+    return JSONResponse(status_code=500, content={"error": {"code": exc.code}})
 
 
 @app.get("/health")
 def health() -> Dict[str, Any]:
     """Health check endpoint."""
-    return {"ok": True, "pending": len(pending), "moderated": MODERATED}
+    return {"ok": True, "pending": len(pending_items()), "moderated": MODERATED}
 
 
-@app.get("/diagnostics/probe")
-def diagnostics_probe(token: str = "") -> Dict[str, Any]:
-    """Owner-only: runs the queue statistics on an empty queue (the onboarding pilot's real bug)."""
-    expected = os.getenv("FINJA_CHAT_PROBE_TOKEN", "")
-    if not expected or not secrets.compare_digest(token, expected):
-        from fastapi import HTTPException
+probe_receiver = Receiver.from_contract(PROJECT_ROOT, env_keys(environ=settings),
+    observer=analytics.enqueue if analytics.enabled else None, project_id="finja-chat")
 
-        raise HTTPException(status_code=404, detail="Not found")
+
+@app.get("/diagnostics/probe", responses={401: {"description": "Signature required"},
+                                         403: {"description": "Caller refused"}})
+async def diagnostics_probe(request: Request):
+    """Check Flare's identity using the same signed path and query it sent."""
+    target = request.url.path + (("?" + request.url.query) if request.url.query else "")
+    if request.headers.get("content-length", "0") != "0" or "transfer-encoding" in request.headers:
+        exc = Refusal("too-large")
+        return JSONResponse(status_code=exc.status, content=exc.to_dict())
+    try:
+        probe_receiver.check("GET", target, request.headers, b"")
+    except Refusal as exc:
+        return JSONResponse(status_code=exc.status, content=exc.to_dict())
     try:
         value = average_wait_seconds([])
     except ZeroDivisionError as exc:
@@ -682,7 +731,7 @@ def set_mode(cmd: ModeCommand) -> Dict[str, bool]:
     """
     global MODERATED
     MODERATED = cmd.moderated
-    print(f"[mode] Switched to {'moderated queue' if MODERATED else 'auto-filter'} mode")
+
     return {"moderated": MODERATED}
 
 
@@ -696,7 +745,7 @@ def get_pending() -> Dict[str, List[Dict[str, Any]]]:
             "user": request_data["user"],
             "ts": request_data["ts"]
         }
-        for request_id, request_data in sorted(pending.items())
+        for request_id, request_data in pending_items()
     ]
     return {"pending": pending_list}
 
@@ -762,13 +811,10 @@ def handle_accept_command(cmd: ChatCommand, lower_message: str) -> Dict[str, str
     except (IndexError, ValueError):
         return {"reply": "Usage: !accept <id>", "finja": ""}
 
-    if request_id not in pending:
+    request = take_request(request_id)
+    if request is None:
         return {"reply": f"ID {request_id} nicht gefunden.", "finja": ""}
 
-    request = pending.pop(request_id)
-    user_pending_count[request["user"].lower()] = max(
-        0, user_pending_count.get(request["user"].lower(), 1) - 1
-    )
     title = request["title"]
 
     if FORCE_NOW_ON_ACCEPT:
@@ -809,13 +855,10 @@ def handle_deny_command(cmd: ChatCommand, lower_message: str) -> Dict[str, str]:
     except (IndexError, ValueError):
         return {"reply": "Usage: !deny <id>", "finja": ""}
 
-    if request_id not in pending:
+    request = take_request(request_id)
+    if request is None:
         return {"reply": f"ID {request_id} nicht gefunden.", "finja": ""}
 
-    request = pending.pop(request_id)
-    user_pending_count[request["user"].lower()] = max(
-        0, user_pending_count.get(request["user"].lower(), 1) - 1
-    )
 
     return {
         "reply": f"DENY: {request['title']}",
@@ -828,11 +871,11 @@ def handle_list_requests(cmd: ChatCommand) -> Dict[str, str]:
     if not can_act(cmd.is_mod, cmd.is_broadcaster):
         return {"reply": "Nur Mods/Streamer.", "finja": ""}
 
-    if not pending:
+    if not pending_items():
         return {"reply": "Keine offenen Requests.", "finja": finja_reply("no_pending", cmd.user)}
 
     request_list = []
-    for request_id, request_data in sorted(pending.items()):
+    for request_id, request_data in pending_items():
         title = request_data.get("title", "?")
         user = request_data.get("user", "?")
         request_list.append(f"{request_id}: {title} — {user}")
@@ -853,10 +896,6 @@ def handle_song_request(cmd: ChatCommand, message: str) -> Dict[str, str]:
     # Mods/Broadcaster bypass cooldown and pending-limit checks
     if not can_act(cmd.is_mod, cmd.is_broadcaster) and on_cooldown(cmd.user):
         return {"reply": "", "finja": finja_reply("cooldown", cmd.user)}
-
-    if MODERATED and not can_act(cmd.is_mod, cmd.is_broadcaster) and \
-            user_pending_count.get(cmd.user.lower(), 0) >= MAX_PENDING_PER_USER:
-        return {"reply": "", "finja": finja_reply("too_many", cmd.user)}
 
     query = message.split(" ", 1)[1].strip() if " " in message else ""
     uri, search = parse_track_uri_or_query(query)
@@ -884,10 +923,13 @@ def handle_song_request(cmd: ChatCommand, message: str) -> Dict[str, str]:
         return {"reply": f"AUTO-QUEUED: {title}", "finja": finja_reply("auto_queued", cmd.user, title)}
 
     # ── MODERATED MODE (MODERATED=true) → pending queue ─────────────────
-    request_id = _next_id
-    _next_id += 1
-    pending[request_id] = {"user": cmd.user, "uri": uri, "title": title, "ts": now()}
-    user_pending_count[cmd.user.lower()] = user_pending_count.get(cmd.user.lower(), 0) + 1
+    with state_lock:
+        count = sum(item["user"].lower() == cmd.user.lower() for _, item in pending_items())
+        if not can_act(cmd.is_mod, cmd.is_broadcaster) and count >= MAX_PENDING_PER_USER:
+            return {"reply": "", "finja": finja_reply("too_many", cmd.user)}
+        request_id = _next_id
+        _next_id += 1
+        pending[request_id] = {"user": cmd.user, "uri": uri, "title": title, "ts": now()}
     return {
         "reply": f"Wunsch gespeichert (ID {request_id}): {title}",
         "finja": finja_reply("taken", cmd.user, title, request_id),
@@ -898,39 +940,10 @@ def handle_song_request(cmd: ChatCommand, message: str) -> Dict[str, str]:
 # Application Startup & Shutdown
 # ==============================================================================
 
-def handle_shutdown(signum, frame):
-    """Handles graceful shutdown on SIGINT (Ctrl+C) or SIGTERM."""
-    print("\n[INFO] Shutting down gracefully...")
-    print("[INFO] Pending requests:", len(pending))
-    sys.exit(0)
-
-
-signal.signal(signal.SIGINT, handle_shutdown)
-signal.signal(signal.SIGTERM, handle_shutdown)
-
-
 if __name__ == "__main__":
     import uvicorn
 
-    print("=" * 70)
-    print("  Finja Song Request Server v2.6.0")
-    print("=" * 70)
-    print(f"  Moderated: {MODERATED}")
-    print(f"  Cooldown: {COOLDOWN_SECS}s")
-    print(f"  Max pending per user: {MAX_PENDING_PER_USER}")
-    print(f"  Force play on accept: {FORCE_NOW_ON_ACCEPT}")
-    if not MODERATED:
-        print(f"  Min popularity: {MIN_POPULARITY}")
-    if PREFERRED_DEVICE_NAME:
-        print(f"  Preferred device name: {PREFERRED_DEVICE_NAME}")
-    if PREFERRED_DEVICE_ID:
-        print(f"  Preferred device ID: {PREFERRED_DEVICE_ID}")
-    print("=" * 70)
-    print()
     host = os.getenv("FINJA_CHAT_HOST", "127.0.0.1")
     port = int(os.getenv("FINJA_CHAT_SONG_PORT", "8099"))
-    print(f"[INFO] Starting server on http://{host}:{port}")
-    print("[INFO] Press Ctrl+C to stop")
-    print()
-
-    uvicorn.run(app, host=host, port=port, log_level="info")
+    check_bind(PROJECT_ROOT, host, port)
+    uvicorn.run(app, host=host, port=port, log_level="info", access_log=False)

@@ -1,0 +1,84 @@
+{
+  "schema_version": "1.0",
+  "service": "finja-chat",
+  "keys": {
+    "provider": "openbao",
+    "bao_path": "comm/finja-chat",
+    "env_prefix": "JCOMM_KEY_"
+  },
+  "replay_window_seconds": 60,
+  "listen": [
+    {
+      "port": 8088,
+      "scope": "lan",
+      "reason": "OBS and the bot panel load the static overlay from the configured host interface."
+    },
+    {
+      "port": 8091,
+      "scope": "lan",
+      "reason": "The desktop VPet polls the command bridge on the configured host interface."
+    },
+    {
+      "port": 8099,
+      "scope": "lan",
+      "reason": "The bot panel reaches song requests on the configured host interface."
+    }
+  ],
+  "serves": [
+    {
+      "action": "diagnostics.probe.v1",
+      "method": "GET",
+      "path": "/diagnostics/probe",
+      "schema": null,
+      "max_bytes": 0,
+      "callers": [
+        "flare"
+      ],
+      "transport": "tls",
+      "state_changing": false,
+      "port": 8099
+    }
+  ],
+  "calls": [
+    {
+      "service": "analytics-collector",
+      "action": "analytics.ingest.v1",
+      "endpoint_env": "ANALYTICS_ENDPOINT",
+      "on_down": "fail_open",
+      "reason": "Telemetry is optional for chat and song requests."
+    },
+    {
+      "service": "finja-command-bridge",
+      "action": "twitch.policy.v1",
+      "endpoint_env": "FINJA_BRIDGE_URL",
+      "on_down": "fail_closed"
+    }
+  ],
+  "exceptions": [],
+  "scan_exclude": [],
+  "user_interfaces": [
+    {
+      "client": "bot-panel",
+      "ports": [
+        8091,
+        8099
+      ],
+      "routes": [
+        "POST /command",
+        "POST /chat",
+        "GET /pending",
+        "GET /mode",
+        "POST /mode"
+      ]
+    },
+    {
+      "client": "vpet-desktop",
+      "ports": [
+        8091
+      ],
+      "routes": [
+        "GET /command"
+      ]
+    }
+  ]
+}

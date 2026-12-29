@@ -4,7 +4,7 @@
 <!--                                                                        -->
 <!--   Project: Finja - Twitch Interactivity Suite                          -->
 <!--   Author: JohnV2002 (J. Apps / Sodakiller1)                            -->
-<!--   Version: 2.6.0                                                       -->
+<!--   Version: 2.7.0                                                       -->
 <!--   Description: Visual overlay for OBS displaying Twitch chat.          -->
 <!--                                                                        -->
 <!--   ✨ New in 2.4.1:                                                     -->
@@ -90,7 +90,7 @@
     .message img.emote{height:var(--emote-size);vertical-align:middle}
     .username{font-weight:var(--name-weight)}
     .timestamp{margin-left:auto;opacity:.75;font-size:.85em;color:var(--bubble-sub)}
-    .message .content{word-break:break-word;overflow-wrap:anywhere;flex:1 1 auto}
+    .message .content{overflow-wrap:anywhere;flex:1 1 auto}
 
     /* ---------- ACCENT RING (statisch) ---------- */
     .message.accent-ring{
@@ -167,7 +167,7 @@
     @keyframes slideUp{from{opacity:0;transform:translateY(20px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
 
     /* ---------- DEV UI ---------- */
-    #dev-badge{position:fixed;left:10px;bottom:10px;padding:6px 8px;background:#16a34a;color:#fff;font:600 12px/1 Inter,system-ui,Arial;border-radius:10px;z-index:2147483647;display:none}
+    #dev-badge{position:fixed;left:10px;bottom:10px;padding:6px 8px;background:#147434;color:#fff;font:600 12px/1 Inter,system-ui,Arial;border-radius:10px;z-index:2147483647;display:none}
     .dev #dev-badge{display:block}
     #cfg{position:fixed;right:16px;bottom:16px;z-index:2147483647;display:none}
     .dev #cfg{display:block}
@@ -204,6 +204,9 @@
     /* ---------- PULSE (via !pulse on|off from the bot) ---------- */
     @keyframes pulse-accent{0%,100%{outline-color:color-mix(in oklab,var(--accent) 75%,transparent)}50%{outline-color:color-mix(in oklab,var(--accent) 45%,transparent)}}
     .message.pulse{animation:slideUp .45s cubic-bezier(.2,.8,.2,1) both,pulse-accent 1.5s ease-in-out infinite}
+    @media (prefers-reduced-motion: reduce) {
+      .message, .message.pulse, .message.rgb-ring::before, .message.rgb-fill::before { animation: none; }
+    }
   </style>
 </head>
 <body>
@@ -215,38 +218,38 @@
   <div id="dev-badge">DEV</div>
   <div id="cfg">
     <div class="sheet">
-      <div class="row"><label>Channel</label><input id="c_channel" type="text" placeholder="deinchannel"></div>
-      <div class="row"><label>Theme</label>
+      <div class="row"><label for="c_channel">Channel</label><input id="c_channel" type="text" placeholder="deinchannel"></div>
+      <div class="row"><label for="c_theme">Theme</label>
         <select id="c_theme">
           <option>glass</option><option>dark</option><option>light</option><option>neon</option>
         </select>
       </div>
-      <div class="row"><label>Opacity %</label><input id="c_opacity" type="number" min="0" max="100"></div>
-      <div class="row"><label>Pulse</label><input id="c_pulse" type="checkbox"></div>
-      <div class="row"><label>Accent</label>
+      <div class="row"><label for="c_opacity">Opacity %</label><input id="c_opacity" type="number" min="0" max="100"></div>
+      <div class="row"><label for="c_pulse">Pulse</label><input id="c_pulse" type="checkbox"></div>
+      <div class="row"><label for="c_accent">Accent</label>
         <select id="c_accent">
           <option value="finja">finja</option>
           <option value="channel">channel</option>
           <option value="custom">custom</option>
         </select>
       </div>
-      <div class="row"><label>Custom hex</label><input id="c_hex" type="text" placeholder="#7aa2ff"></div>
-      <div class="row"><label>RGB Style</label>
+      <div class="row"><label for="c_hex">Custom hex</label><input id="c_hex" type="text" placeholder="#7aa2ff"></div>
+      <div class="row"><label for="c_rgbstyle">RGB Style</label>
         <select id="c_rgbstyle">
           <option value="off">off</option><option value="ring">ring</option><option value="fill">fill</option><option value="both">ring+fill</option>
         </select>
       </div>
-      <div class="row"><label>RGB Speed (s)</label><input id="c_rgbspeed" type="number" min="2" max="30"></div>
-      <div class="row"><label>RGB Ring px</label><input id="c_ringw" type="number" min="2" max="20"></div>
-      <div class="row"><label>Glass Texture URL</label><input id="c_gtex" type="text" placeholder="https://i.imgur.com/DR1B1tn.png"></div>
-      <div class="row"><label>Stack</label><select id="c_stack"><option value="bottom">bottom</option><option value="top">top</option></select></div>
-      <div class="row"><label>Drop shadow</label><input id="c_shadow" type="checkbox"></div>
-      <div class="row"><label>Msg width %</label><input id="c_width" type="number" min="20" max="100"></div>
-      <div class="row"><label>Gap px</label><input id="c_gap" type="number" min="0" max="64"></div>
-      <div class="row"><label>Font px</label><input id="c_fsize" type="number" min="10" max="48"></div>
-      <div class="row"><label>Emote px</label><input id="c_esize" type="number" min="16" max="96"></div>
-      <div class="row"><label>Show Badges</label><input id="c_badges" type="checkbox"></div>
-      <div class="row"><label>Show Timestamps</label><input id="c_times" type="checkbox"></div>
+      <div class="row"><label for="c_rgbspeed">RGB Speed (s)</label><input id="c_rgbspeed" type="number" min="2" max="30"></div>
+      <div class="row"><label for="c_ringw">RGB Ring px</label><input id="c_ringw" type="number" min="2" max="20"></div>
+      <div class="row"><label for="c_gtex">Glass Texture URL</label><input id="c_gtex" type="text" placeholder="https://i.imgur.com/DR1B1tn.png"></div>
+      <div class="row"><label for="c_stack">Stack</label><select id="c_stack"><option value="bottom">bottom</option><option value="top">top</option></select></div>
+      <div class="row"><label for="c_shadow">Drop shadow</label><input id="c_shadow" type="checkbox"></div>
+      <div class="row"><label for="c_width">Msg width %</label><input id="c_width" type="number" min="20" max="100"></div>
+      <div class="row"><label for="c_gap">Gap px</label><input id="c_gap" type="number" min="0" max="64"></div>
+      <div class="row"><label for="c_fsize">Font px</label><input id="c_fsize" type="number" min="10" max="48"></div>
+      <div class="row"><label for="c_esize">Emote px</label><input id="c_esize" type="number" min="16" max="96"></div>
+      <div class="row"><label for="c_badges">Show Badges</label><input id="c_badges" type="checkbox"></div>
+      <div class="row"><label for="c_times">Show Timestamps</label><input id="c_times" type="checkbox"></div>
 
       <button class="btn save" id="c_save">💾 Save</button>
       <button class="btn save" id="c_copy">🔗 Copy Link für OBS</button>
@@ -624,7 +627,7 @@
         updateClassesForMessage(msg);
         msg.classList.toggle("me", !!flags?.me);
 
-        while (chat.children.length > CONFIG.maxMessages) chat.removeChild(chat.firstChild);
+        while (chat.children.length > CONFIG.maxMessages) chat.firstElementChild.remove();
         // Nur wenn es keine KI-Antwort ist, oder wenn der Benutzer kein "finja" ist
         if (CONFIG.despawnSeconds > 0) {
           const delay = isFinjaName ? CONFIG.despawnSeconds * 3 : CONFIG.despawnSeconds;
@@ -724,7 +727,7 @@
         if (CONFIG.theme==="neon" && CONFIG.rgbStyle) p.set("rgbstyle", CONFIG.rgbStyle);
         if (CONFIG.theme==="glass" && CONFIG.glassTexture) p.set("gtex", CONFIG.glassTexture);
         p.set("botname", CONFIG.botDisplayName);
-        if (DEV) p.set("dev","1");
+        p.set("dev","1");
         return `${base}?${p.toString()}`;
       };
 
@@ -934,10 +937,10 @@
     border-radius:10px; padding:8px 10px;
   }
 </style>
-<div id="helpPanel" role="dialog" aria-live="polite" aria-label="Befehle">
+<section id="helpPanel" aria-live="polite" aria-label="Befehle">
   <div class="hp-title">🧭 Befehle</div>
   <div class="hp-list" id="helpPanelList"></div>
-</div>
+</section>
 <script>
 (() => {
   let bc;
@@ -950,10 +953,15 @@
     const d = ev.data || {};
     if (d.type === "help" && Array.isArray(d.lines)) {
       panel.querySelector(".hp-title").textContent = (d.title || "Befehle");
-      list.innerHTML = d.lines.map(t => `<div class="hp-item">${String(t).replace(/</g,"&lt;").replace(/>/g,"&gt;")}</div>`).join("");
+      list.replaceChildren(...d.lines.map(text => {
+        const item = document.createElement("div");
+        item.className = "hp-item";
+        item.textContent = String(text);
+        return item;
+      }));
       panel.style.display = "block";
       clearTimeout(hideTimer);
-      const ttl = Math.max(2000, parseInt(d.ttl||"9000", 10));
+      const ttl = Math.max(2000, Number.parseInt(d.ttl||"9000", 10));
       hideTimer = setTimeout(() => { panel.style.display = "none"; }, ttl);
     }
   };

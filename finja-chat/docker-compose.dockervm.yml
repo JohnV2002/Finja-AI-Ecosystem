@@ -1,9 +1,14 @@
 # Project: Finja Chat System
 # Module: container / docker-compose.dockervm.yml
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 2.6.0
+# Version: 2.7.0
 # Description: Overrides for the hardened workload VM.
-# New in v2.6.0 (workload VM): the song server's ANALYTICS_* and probe token come from OpenBao at
+# New in v2.7.0: the song server signs in to OpenBao itself. The files address, ca.crt,
+#   collector-ca.crt, collector-route.yml, role_id and secret_id live in ~/.config/finja-chat-bao.
+#   With userns-remap the container's user is a stranger on the host, so the files are readable
+#   for others; the folders above (home and .config, both 0700) keep every other account out.
+#   collector-route.yml only names the collector's address, which stays out of this repository.
+# Changelog v2.6.0 (workload VM): the song server's ANALYTICS_* and probe token come from OpenBao at
 #   start (japps-secrets writes them to /run, RAM only) instead of the compose .env; the
 #   Flare/Finja network is gone; ports bind to loopback and to FINJA_CHAT_BIND, which the host
 #   sets together with FINJA_CHAT_ALLOWED_ORIGINS and the pinned base image (never committed).
@@ -11,8 +16,17 @@
 
 services:
   songs:
-    env_file: !override
-      - /run/japps/finja-chat/.env
+    extends:
+      file: ../.config/finja-chat-bao/collector-route.yml
+      service: collector-route
+    # Only the song server can use the dedicated chat AppRole.
+    volumes:
+      - type: bind
+        source: ../.config/finja-chat-bao
+        target: /run/secrets/finja-chat
+        read_only: true
+        bind:
+          create_host_path: false
     environment: !override
       FINJA_CHAT_ALLOWED_ORIGINS: ${FINJA_CHAT_ALLOWED_ORIGINS:?set FINJA_CHAT_ALLOWED_ORIGINS}
     ports: !override
@@ -21,6 +35,8 @@ services:
     networks: !override
       - default
   bridge:
+    environment: !override
+      FINJA_CHAT_ALLOWED_ORIGINS: ${FINJA_CHAT_ALLOWED_ORIGINS:?set FINJA_CHAT_ALLOWED_ORIGINS}
     ports: !override
       - "127.0.0.1:8091:8091"
       - "${FINJA_CHAT_BIND:?set FINJA_CHAT_BIND}:8091:8091"
