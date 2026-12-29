@@ -13,6 +13,9 @@ config.json
 Memory/memory.json
 Memory/contexts.json
 Memory/reactions.json
+Memory/old_songs.json
+Memory/memory.before-*.json
+import/
 SongsDB/songs_kb.json
 
 # Local-only runtime state and caches — never synced/committed

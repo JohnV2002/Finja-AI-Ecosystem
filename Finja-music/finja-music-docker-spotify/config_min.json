@@ -100,7 +100,7 @@
     "min_confidence": 2,
 
     "decay": {
-      "enabled": true,
+      "enabled": false,
       "half_life_days": 90,
       "floor": 0.0
     },
