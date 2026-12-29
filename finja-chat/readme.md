@@ -1,11 +1,13 @@
-# 💬 Finja Chat System — v2.7.0
+# 💬 Finja Chat System — v2.7.1
 *OBS Chat Overlay + Bot Panel + Song Requests — cute, fast, Gen-Z approved. 💙*
 
-[![Version](https://img.shields.io/badge/version-2.7.0-blue.svg)](https://github.com/JohnV2002/Finja-AI-Ecosystem/tree/main/finja-chat)
+[![Version](https://img.shields.io/badge/version-2.7.1-blue.svg)](https://github.com/JohnV2002/Finja-AI-Ecosystem/tree/main/finja-chat)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](../LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11+-yellow.svg)](https://www.python.org/)
 
-> **New in v2.7.0** — Song requests expire after 30 minutes in memory. OpenBao manages Spotify credentials and token refreshes. The three containers share a hash-locked image.
+> **New in v2.7.1** — Docker watches all three services now; the VPet bridge and the overlay pages had no healthcheck.
+>
+> **Changelog v2.7.0** — Song requests expire after 30 minutes in memory. OpenBao manages Spotify credentials and token refreshes. The three containers share a hash-locked image.
 >
 > **Changelog v2.6.0:**
 > - **Hardened host override:** `docker-compose.dockervm.yml` layers the hardened workload host on top of `docker-compose.yml`: settings come from a file the host renders from OpenBao into RAM (`/run/japps/<project>/.env`), the root filesystem is read-only and the LAN bind address is host configuration, never committed.
