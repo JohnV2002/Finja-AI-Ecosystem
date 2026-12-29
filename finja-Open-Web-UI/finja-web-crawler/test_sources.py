@@ -94,7 +94,7 @@ def test_an_error_names_the_site_but_never_the_question(web, trouble):
         sources.wikipedia(QUESTION)
     error = caught.value
     assert error.code == "FINJA-531"
-    assert "de.wikipedia.org" in str(error)
+    assert error.context["backend"] == "de.wikipedia.org"
     assert "Erna" not in f"{error} {error.context} {error.for_dashboard()}"
     assert error.__cause__ is None
 

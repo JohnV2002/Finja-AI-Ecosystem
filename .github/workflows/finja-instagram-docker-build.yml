@@ -33,10 +33,13 @@ jobs:
             finja-instagram:check
           for _ in $(seq 1 30); do
             if docker exec check python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8061/health', timeout=3).read())"; then
-              docker exec check sh -c 'for p in /proc/[0-9]*; do if tr "\0" " " < "$p/cmdline" 2>/dev/null | grep -q "[r]emote-debugging-port=9222.*about:blank"; then kill "${p#/proc/}"; fi; done' || true
-              sleep 5
-              test "$(docker inspect -f '{{.State.Running}}' check)" = false && echo "stops with Chromium" && exit 0
-              echo "the container outlived Chromium"; docker logs check; exit 1
+              echo "ready, now Chromium crashes"
+              docker exec check sh -c 'for p in /proc/[0-9]*; do if tr "\0" " " < "$p/cmdline" 2>/dev/null | grep -q "^/usr/lib/chromium/chromium .*[r]emote-debugging-port=9222"; then echo "killing ${p#/proc/}"; kill -9 "${p#/proc/}"; fi; done' || true
+              for _ in $(seq 1 10); do
+                test "$(docker inspect -f '{{.State.Running}}' check)" = false && echo "stops with Chromium" && exit 0
+                sleep 1
+              done
+              echo "the container outlived Chromium"; docker top check; docker logs check 2>&1 | tail -5; exit 1
             fi
             sleep 2
           done

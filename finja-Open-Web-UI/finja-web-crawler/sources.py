@@ -170,7 +170,7 @@ def wikipedia(words: str) -> list[Found]:
 
 
 # ── German law ─────────────────────────────────────────────────────────────────
-SECTION = re.compile(r"(?:§+|\bArt(?:ikel|\.)?|\bParagraph)\s*(\d{1,4}[a-z]?)\b", re.IGNORECASE)
+SECTION = re.compile(r"(?:§|\bArt(?:ikel|\.)?|\bParagraph)\s*(\d{1,4}[a-z]?)\b", re.IGNORECASE)
 LAW = re.compile(r"\b(?:SGB\s+(?:[IVX]{1,4}|\d{1,2})|[A-Z][A-Za-z]{0,8}[A-Z])\b")
 ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8, "IX": 9, "X": 10, "XI": 11,
          "XII": 12, "XIV": 14}

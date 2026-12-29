@@ -227,8 +227,9 @@ def test_a_missing_chrome_stops_the_service(monkeypatch, seen):
         raise OSError("refused")
 
     monkeypatch.setattr(browser_api.Tab, "connect", nobody_there)
-    with pytest.raises(SITE.chrome_unreachable), TestClient(module.app):
-        pass
+    client = TestClient(module.app)
+    with pytest.raises(SITE.chrome_unreachable):
+        client.__enter__()
     assert [type(error) for error in seen] == [SITE.chrome_unreachable]
 
 
