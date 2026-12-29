@@ -1,12 +1,15 @@
-# 🎵 Finja Music System (Docker) v1.7.0
+# 🎵 Finja Music System (Docker) v1.7.1
 *Intelligent Spotify tracking, reaction generation & knowledge base for streamers. 💙*
 
-[![Version](https://img.shields.io/badge/version-1.7.0-blue.svg)](https://github.com/JohnV2002/finja-music-docker-spotify)
+[![Version](https://img.shields.io/badge/version-1.7.1-blue.svg)](https://github.com/JohnV2002/finja-music-docker-spotify)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](../../LICENSE)
 [![Python](https://img.shields.io/badge/python-3.14-yellow.svg)](https://www.python.org/)
 [![Docker](https://img.shields.io/badge/docker-ready-blue.svg)](https://www.docker.com/)
 
-> **✨ New in v1.7.0:**
+> **✨ New in v1.7.1:**
+> - **MusicBrainz is often busy** and then sends requests away by chance. The service asks again after the pause it is told, for at most a few seconds, and still never more than once per second. One search replaces two, and the usual spelling of a title wins over entries with typing mistakes.
+>
+> **Changelog v1.7.0:**
 > - **What does Finja think of this song?** `POST /opinion` takes a title and an artist that somebody names. A song she remembers gets the feeling she has. A new one is looked up in MusicBrainz (its core data is CC0), she decides once, like the other songs of this artist or by chance, and keeps it forever. Stored are the song and her feeling, not who asked and not when.
 > - **Nobody can talk her into a song:** asking again never changes her mind.
 > - **Setting:** `MUSICBRAINZ_CONTACT` (an e-mail address or a web page). MusicBrainz wants to know whom to write to; without it new songs cannot be looked up, `/health` shows `no contact`, and everything else works as before.

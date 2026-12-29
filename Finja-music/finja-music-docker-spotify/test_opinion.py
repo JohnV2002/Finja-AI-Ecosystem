@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-music-docker-spotify / test_opinion.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.7.0
+Version: 1.7.1
 Description: Songs that somebody names: she decides once, keeps it without a trace of the person, and asks
     MusicBrainz politely.
 New in 1.7.0: First version.
@@ -30,6 +30,7 @@ from core.musicbrainz import MusicBrainz, Song, fuzzy, quoted  # noqa: E402
 from jcomm import Receiver, sign_request  # noqa: E402
 
 V3 = "finja-nerven-zentrale-v3"
+VERSION = app_module.VERSION
 KEYS = {V3: os.urandom(32), "flare": os.urandom(32)}
 QUEEN = {"title": "Bohemian Rhapsody", "artist": "Queen"}
 
@@ -177,15 +178,17 @@ class Web:
     """Stands in for the internet: answers in the shape of the real service from 2026-12-29."""
 
     def __init__(self, *answers) -> None:
-        self.answers, self.asked = list(answers), []
+        self.answers, self.asked, self.times, self.clock = list(answers), [], [], lambda: 0.0
 
     def __call__(self, address, **how):
         self.asked.append((address, how))
+        self.times.append(self.clock())
         answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
         if isinstance(answer, Exception):
             raise answer
-        status, body = answer
+        status, body, *headers = answer
         made = requests.Response()
+        made.headers.update(*headers)
         made.status_code, made.raw = status, io.BytesIO(body if isinstance(body, bytes) else json.dumps(body).encode())
         made.raw.read = (lambda read: lambda size, decode_content=True: read(size))(made.raw.read)
         return made
@@ -197,20 +200,21 @@ def found(*songs):
 
 def lookup(*answers, contact="music@example.org", **how):
     web, now = Web(*answers), [100.0]
-    slept = []
+    slept, web.clock = [], lambda: now[0]
 
     def sleep(seconds):
         slept.append(round(seconds, 2))
         now[0] += seconds
-    return MusicBrainz(contact, "1.7.0", web, lambda: now[0], sleep), web, slept
+    return MusicBrainz(contact, VERSION, web, lambda: now[0], sleep), web, slept
 
 
 def test_only_the_song_goes_out_with_a_name_and_a_contact():
     service, web, _ = lookup(found(("99 Luftballons", "Nena")))
     assert service.find("99 Luftballons", "Nena") == Song("99 Luftballons", "Nena", "id-99 Luftballons")
     [(address, how)] = web.asked
-    assert address == "https://musicbrainz.org/ws/2/recording" and how["params"] == {"query": 'recording:"99 Luftballons" AND artist:"Nena"', "fmt": "json", "limit": 10}
-    assert how["headers"] == {"User-Agent": "FinjaMusicBrain/1.7.0 ( music@example.org )", "Accept": "application/json"} and how["allow_redirects"] is False and how["timeout"]
+    assert address == "https://musicbrainz.org/ws/2/recording" and how["params"] == {
+        "query": '(recording:"99 Luftballons" AND artist:"Nena") OR (recording:(99 AND luftballons~) AND artist:(nena~))', "fmt": "json", "limit": 25}
+    assert how["headers"] == {"User-Agent": f"FinjaMusicBrain/{VERSION} ( music@example.org )", "Accept": "application/json"} and how["allow_redirects"] is False and how["timeout"]
 
 
 @pytest.mark.parametrize("contact", ["", "somebody", "a@b", "x@example.org\r\nCookie: a", "http://example.org", None])
@@ -222,11 +226,26 @@ def test_without_a_contact_nobody_is_asked(contact):
     assert web.asked == []
 
 
-def test_a_typing_mistake_gets_a_second_try_and_the_right_artist_counts():
-    service, web, slept = lookup(found(), found(("Bohemian Rhapsody", "Some Cover Band"), ("Something else", "Queen"), ("Bohemian Rhapsody", "Queen")))
-    assert service.find("bohemian rapsody", "qeen").artist == "Queen"
-    assert [how["params"]["query"] for _, how in web.asked] == ['recording:"bohemian rapsody" AND artist:"qeen"', "recording:(bohemian~ AND rapsody~) AND artist:(qeen~)"]
-    assert slept == [0.0, 1.1]  # never more than one request per second
+def test_a_typing_mistake_finds_the_usual_spelling_and_the_right_artist():
+    service, web, _ = lookup(found(("Bohemian Rapsody", "Queen"), ("Bohemian Rhapsody", "Some Cover Band"), ("Something else", "Queen"), ("Bohemian Rhapsody", "Queen"), ("Bohemian Rhapsody (live)", "Queen")))
+    assert service.find("bohemian rapsody", "qeen") == Song("Bohemian Rhapsody", "Queen", "id-Bohemian Rhapsody") and len(web.asked) == 1
+
+
+BUSY = (503, {}, {"Retry-After": "1", "X-RateLimit-Zone": "global"})
+
+
+def test_when_it_is_busy_we_come_back_as_politely_as_it_asks():
+    service, web, slept = lookup(BUSY, (503, {}, {"Retry-After": "2"}), (503, {}, {"Retry-After": "soon"}), found(("Zeit", "Rammstein")))
+    assert service.find("Zeit", "Rammstein").title == "Zeit" and len(web.asked) == 4
+    assert web.times == sorted(web.times) and all(later - earlier > 1.09 for earlier, later in zip(web.times, web.times[1:]))
+
+
+@pytest.mark.parametrize(("answer", "most"), [(BUSY, 7), ((503, {}, {"Retry-After": "9999"}), 3), ((503, {}, {"X-RateLimit-Zone": "ip", "Retry-After": "1"}), 1)])
+def test_but_not_forever_and_not_when_we_are_the_ones_who_are_too_fast(answer, most):
+    service, web, _ = lookup(answer)
+    with pytest.raises(MusicLookupError):
+        service.find("Zeit", "Rammstein")
+    assert 1 <= len(web.asked) <= most and web.times[-1] - web.times[0] <= 7.6  # Finja waits for twelve seconds
 
 
 def test_a_song_of_somebody_else_does_not_count():
@@ -243,7 +262,7 @@ def test_whoever_would_wait_too_long_is_told_so():
     assert len(web.asked) == 4
 
 
-@pytest.mark.parametrize("answer", [(503, {}), (302, {}), (200, b"no json"), (200, {"x": 1}), (200, {"recordings": [{"title": "x"}]}), (200, b"x" * (1024 * 1024 + 1)), requests.ConnectionError("https://musicbrainz.org/?query=" + "SECRET".lower())])
+@pytest.mark.parametrize("answer", [(500, {}), (302, {}), (200, b"no json"), (200, {"x": 1}), (200, {"recordings": [{"title": "x"}]}), (200, b"x" * (1024 * 1024 + 1)), requests.ConnectionError("https://musicbrainz.org/?query=" + "SECRET".lower())])
 def test_whatever_is_wrong_is_one_error_without_the_song(answer):
     service, _, _ = lookup(answer)
     title = "My " + "SECRET".lower() + " song"  # the trace shows lines of code, so the word must not stand in one

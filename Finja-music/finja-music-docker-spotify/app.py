@@ -7,11 +7,14 @@
   Project: Finja - Twitch Interactivity Suite
   Module: finja-music-docker-spotify
   Author: J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.7.0
+  Version: 1.7.1
   Description: Core logic for Spotify integration, knowledge base
                lookups, and reaction generation.
 
-  ✨ New in 1.7.0:
+  ✨ New in 1.7.1:
+    • MusicBrainz is asked again when it is busy, and the usual spelling of a title wins
+
+  📜 Changelog 1.7.0:
     • POST /opinion: what Finja thinks of a song that somebody names. She learns new ones for good,
       without a name and without a date; MusicBrainz says whether there is such a song (FINJA-552)
 
@@ -111,7 +114,7 @@ from core.song_memory import FEELINGS, adopt, artist_feeling, normalize, overall
 from jcomm import Accepted, Receiver, Refusal, env_keys
 from listening_stats import average_listen_seconds
 
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 
 # --- Paths & Config ---
 SCRIPT_DIR = Path(__file__).resolve().parent

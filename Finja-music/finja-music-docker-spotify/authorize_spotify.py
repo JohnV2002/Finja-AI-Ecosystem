@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-music-docker-spotify / authorize_spotify.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.7.0
+Version: 1.7.1
 Description: Links the Spotify account whose music Finja listens to; the login goes straight into OpenBao.
 New in 1.5.0: First version. Neither the pasted address nor the token is shown or stored elsewhere.
 Copyright (c) 2026 J. Apps - Licensed under the MIT License.

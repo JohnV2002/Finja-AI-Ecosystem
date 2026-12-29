@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-music-docker-spotify / core / exceptions.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.7.0
+Version: 1.7.1
 Description: Structured FINJA errors of the Docker music service (module finja-music-docker).
 New in 1.5.0: FINJA-542 (settings or Spotify login in OpenBao not reachable).
 New in 1.3.0: First version: FINJA-408 Spotify reauthorization, FINJA-522 polling loop,

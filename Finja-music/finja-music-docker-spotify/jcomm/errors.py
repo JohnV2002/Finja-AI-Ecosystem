@@ -6,7 +6,7 @@
   Project: Finja - Twitch Interactivity Suite
   Module:  jcomm / errors.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.7.0
+  Version: 1.7.1
   Description: Refusals a receiver answers with (rule C8) and the
                endpoint error raised at startup (rule C12).
 
