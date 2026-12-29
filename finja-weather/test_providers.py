@@ -7,7 +7,7 @@
   Project: Finja - Twitch Interactivity Suite
   Module:  finja-weather / tests
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.2.0
+  Version: 1.3.0
   Description: Unit tests for providers.py -- WMO condition mapping,
                the "truth comes from precipitation, not just the
                weather code" reconciliation logic in OpenMeteoProvider,
@@ -42,6 +42,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 
+import providers
 from providers import (
     GoogleWeatherProvider,
     OpenMeteoProvider,
@@ -395,6 +396,40 @@ class TestGetProvider:
 
     def test_name_is_case_and_whitespace_insensitive(self) -> None:
         assert isinstance(get_provider("  OPEN-METEO  "), OpenMeteoProvider)
+
+
+# ==============================================================================
+# Keys and places stay out of errors
+# ==============================================================================
+
+class TestNothingLeaks:
+    """requests puts the whole address into its errors: the place, and formerly Google's key."""
+
+    ASK = (lambda: providers.GoogleWeatherProvider().current(51.34, 12.37),
+           lambda: providers.GoogleWeatherProvider().forecast(51.34, 12.37, 3),
+           lambda: providers.google_pollen(51.34, 12.37), lambda: providers.google_air_quality(51.34, 12.37),
+           lambda: providers.OpenMeteoProvider().current(51.34, 12.37))
+
+    @pytest.mark.parametrize("ask", ASK)
+    def test_an_error_names_only_service_and_status(self, ask, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("GOOGLE_WEATHER_API_KEY", "test-secret")
+        sent = []
+
+        def refuse(self, request, **_options):
+            sent.append(request)
+            response = requests.Response()
+            response.status_code, response.url, response.request = 403, request.url, request
+            return response
+
+        monkeypatch.setattr(requests.Session, "send", refuse)
+        with pytest.raises(WeatherProviderError) as caught:
+            ask()
+        assert str(caught.value).endswith("request failed: HTTP 403")
+        assert caught.value.__cause__ is None
+        assert caught.value.__suppress_context__ is True
+        assert "secret" not in sent[0].url
+        if "googleapis" in sent[0].url:
+            assert sent[0].headers["X-Goog-Api-Key"] == "test-secret"
 
 
 # ==============================================================================

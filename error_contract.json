@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "title": "Error Code Legend",
-  "updated_at": "2026-12-29T12:40:05+00:00",
+  "updated_at": "2026-12-29T13:35:54+00:00",
   "description": "Public source of truth for every structured error code in this repository. Runtime implementations may remain module-local.",
   "namespaces": {
     "COMM": {
@@ -1042,6 +1042,18 @@
           "introduced": "2026-12-29T12:40:05+00:00",
           "updated_at": "2026-12-29T12:40:05+00:00"
         },
+        "543": {
+          "name": "WeatherSettingsError",
+          "owner": "finja-weather",
+          "module": "finja-weather",
+          "category": "tool",
+          "description": "The weather settings could not be read from OpenBao.",
+          "source": "finja-weather/core/exceptions.py",
+          "base_class": "AppError",
+          "to_inbox": true,
+          "introduced": "2026-12-29T13:35:54+00:00",
+          "updated_at": "2026-12-29T13:35:54+00:00"
+        },
         "600": {
           "name": "PipelineError",
           "owner": "finja",
@@ -1518,6 +1530,10 @@
     },
     {
       "path": "Finja-music/finja-music-docker-spotify/jcomm/**",
+      "reason": "Vendored jcomm runtime; communication-contract gate checks upstream identity."
+    },
+    {
+      "path": "finja-weather/jcomm/**",
       "reason": "Vendored jcomm runtime; communication-contract gate checks upstream identity."
     }
   ]

@@ -7,19 +7,23 @@
   Project: Finja - Twitch Interactivity Suite
   Module:  finja-weather / tests
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.2.0
+  Version: 1.3.0
   Description: Validates the Docker/Compose setup by inspecting file
                content -- no Docker daemon required, so this runs
                anywhere (including plain CI without Docker-in-Docker).
 
   Note: Unlike finja-youtube/finja-instagram, this Dockerfile does NOT
         use `COPY . .` -- it COPYs only the exact files it needs
-        (requirements.txt, weather_api.py, providers.py). That means
+        it names. That means
         there's no "secrets baked into the image" class of bug here
         by construction. The important regression test is the inverse
         of the other modules': assert the Dockerfile keeps using an
         explicit file list and never regresses to a blanket COPY that
         would silently start pulling in .env/test files/.git.
+
+  New in v1.3.0:
+    • Pinned base image, locked wheels, unprivileged user, loopback port,
+      healthcheck, no secrets as environment
 
   New in v1.0.0:
     • Initial Docker test suite for finja-weather
@@ -39,6 +43,7 @@
 """
 
 import os
+import re
 
 import pytest
 import yaml
@@ -75,27 +80,28 @@ class TestDockerfile:
         )
 
     def test_copies_only_required_application_files(self) -> None:
-        content = _read("Dockerfile")
-        assert "COPY requirements.txt ." in content
-        assert "COPY weather_api.py providers.py weather_stats.py analytics_sender.py analytics_contract.json ./" in content
-        assert "COPY core ./core" in content
-        assert "COPY . ." not in content  # never the whole folder (private/, tests)
+        copied = [line.split()[1:-1] for line in _read("Dockerfile").splitlines() if line.startswith("COPY ")]
+        assert [name for names in copied for name in names] == [
+            "requirements.lock", "weather_api.py", "providers.py", "weather_stats.py", "analytics_sender.py",
+            "analytics_contract.json", "communication_contract.json", "contracts/communication", "core", "jcomm"]
 
-    def test_exposes_the_correct_port(self) -> None:
+    def test_the_base_image_is_pinned(self) -> None:
+        assert re.search(r"^ARG BASE_IMAGE=python:3\.\d+-slim@sha256:[0-9a-f]{64}$", _read("Dockerfile"), re.MULTILINE)
+
+    def test_dependencies_are_hash_checked_wheels(self) -> None:
         content = _read("Dockerfile")
-        assert "EXPOSE 80" in content
+        assert "--only-binary=:all: --require-hashes -r requirements.lock" in content
+        assert content.index("COPY requirements.lock") < content.index("COPY weather_api.py")  # layer cache
+
+    def test_runs_as_an_unprivileged_user(self) -> None:
+        lines = _read("Dockerfile").splitlines()
+        assert "USER weather" in lines
+        assert lines.index("USER weather") < next(i for i, line in enumerate(lines) if line.startswith("CMD"))
 
     def test_starts_uvicorn_with_the_correct_app(self) -> None:
         content = _read("Dockerfile")
-        assert 'CMD ["uvicorn", "weather_api:app", "--host", "0.0.0.0", "--port", "80"]' in content
-
-    def test_installs_requirements_before_copying_app_code(self) -> None:
-        """Dependency layer must come before app-code layer for build caching."""
-        content = _read("Dockerfile")
-        req_pos = content.find("COPY requirements.txt .")
-        app_pos = content.find("COPY weather_api.py providers.py weather_stats.py analytics_sender.py analytics_contract.json ./")
-        assert req_pos != -1 and app_pos != -1
-        assert req_pos < app_pos
+        assert "EXPOSE 8095" in content
+        assert 'CMD ["uvicorn", "weather_api:app", "--host", "0.0.0.0", "--port", "8095", "--no-access-log"]' in content
 
 
 # ==============================================================================
@@ -105,7 +111,7 @@ class TestDockerfile:
 class TestDockerComposeStructure:
     """Validates docker-compose.yml parses and has the expected shape."""
 
-    @pytest.fixture(scope="class")
+    @pytest.fixture
     def compose(self) -> dict:
         content = _read("docker-compose.yml")
         return yaml.safe_load(content)
@@ -117,25 +123,24 @@ class TestDockerComposeStructure:
     def test_weather_service_present(self, compose: dict) -> None:
         assert "weather" in compose["services"]
 
-    def test_port_mapping(self, compose: dict) -> None:
-        ports = compose["services"]["weather"]["ports"]
-        assert "8095:80" in ports
+    def test_the_port_stays_on_loopback(self, compose: dict) -> None:
+        assert compose["services"]["weather"]["ports"] == ["127.0.0.1:8095:8095"]
 
-    def test_loads_env_file(self, compose: dict) -> None:
-        """WEATHER_CONSENSUS and other vars flow in via env_file, not hardcoded."""
-        env_files = compose["services"]["weather"].get("env_file")
-        assert env_files, "No env_file directive -- private/.env would never reach the container!"
-        assert "./private/.env" in env_files  # real settings live in the ignored private/ folder
+    def test_no_secret_reaches_the_container_as_environment(self, compose: dict) -> None:
+        assert "env_file" not in compose["services"]["weather"]
+        assert "environment" not in compose["services"]["weather"]
+
+    def test_docker_watches_the_service(self, compose: dict) -> None:
+        assert "http://127.0.0.1:8095/health" in compose["services"]["weather"]["healthcheck"]["test"][-1]
+
+    def test_the_container_is_hardened(self, compose: dict) -> None:
+        weather = compose["services"]["weather"]
+        assert weather["read_only"] is True
+        assert weather["cap_drop"] == ["ALL"]
+        assert weather["security_opt"] == ["no-new-privileges:true"]
 
     def test_restarts_unless_stopped(self, compose: dict) -> None:
         assert compose["services"]["weather"].get("restart") == "unless-stopped"
-
-    def test_provider_env_passthrough_has_a_safe_default(self, compose: dict) -> None:
-        env = compose["services"]["weather"]["environment"]
-        provider_entries = [e for e in env if e.startswith("WEATHER_PROVIDER=")]
-        assert provider_entries
-        assert "open-meteo" in provider_entries[0], \
-            "Default provider should be the free, key-less open-meteo, not google"
 
 
 # ==============================================================================
@@ -162,13 +167,14 @@ class TestIgnoreFiles:
 class TestRequirements:
     """Checks that every top-level import actually used by the app is declared."""
 
-    @pytest.fixture(scope="class")
+    @pytest.fixture
     def requirements(self) -> str:
         return _read("requirements.txt").lower()
 
-    @pytest.mark.parametrize("package", ["fastapi", "uvicorn", "requests", "pydantic", "python-dotenv"])
+    @pytest.mark.parametrize("package", ["fastapi", "uvicorn", "requests"])
     def test_required_package_declared(self, requirements: str, package: str) -> None:
         assert package in requirements, f"{package} is imported but missing from requirements.txt!"
+        assert f"\n{package}==" in "\n" + _read("requirements.lock")
 
 
 # ==============================================================================
