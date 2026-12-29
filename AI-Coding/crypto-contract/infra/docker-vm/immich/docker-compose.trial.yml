@@ -1,0 +1,50 @@
+# ============================================================================
+# Project: J. Apps - AI-Coding Tooling
+# Module: AI-Coding/crypto-contract / infra/docker-vm/immich/docker-compose.trial.yml
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 0.9.0
+# Description: Trial run of a new Immich (update.sh): on a copy of the database, the photos can only
+#   be read, no way out of its own network, no port, no background jobs.
+# New in v0.9.0: first version.
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+# ============================================================================
+services:
+  postgres:
+    container_name: immich-trial-postgres
+    restart: "no"
+    volumes: !override
+      - type: bind
+        source: ${TRIAL_DB:?set the copy of the database}
+        target: /var/lib/postgresql/data
+        bind:
+          create_host_path: false
+
+  redis:
+    container_name: immich-trial-redis
+    restart: "no"
+
+  machine-learning:
+    container_name: immich-trial-machine-learning
+    profiles: ["never"]
+
+  server:
+    container_name: immich-trial-server
+    restart: "no"
+    environment:
+      IMMICH_IGNORE_MOUNT_CHECK_ERRORS: "true"
+      IMMICH_MACHINE_LEARNING_ENABLED: "false"
+      IMMICH_WORKERS_INCLUDE: api
+    ports: !reset []
+    tmpfs:
+      - /cache:size=512m
+    volumes: !override
+      - "${APP_DATA:?set the data folder}/upload:/data/upload:ro"
+      - "${APP_DATA:?set the data folder}/thumbs:/data/thumbs:ro"
+      - "${APP_DATA:?set the data folder}/library:/data/library:ro"
+      - "${APP_DATA:?set the data folder}/profile:/data/profile:ro"
+      - "${APP_DATA:?set the data folder}/encoded-video:/data/encoded-video:ro"
+      - "${APP_DATA:?set the data folder}/backups:/data/backups:ro"
+
+networks:
+  default:
+    internal: true

@@ -1,0 +1,134 @@
+# ============================================================================
+# Project: J. Apps - AI-Coding Tooling
+# Module: AI-Coding/crypto-contract / infra/docker-vm/romm/docker-compose.yml
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 0.9.0
+# Description: RomM (game library) with Postgres and Valkey on the workload VM.
+# New in v0.9.0: first version (move from the NAS app catalog to the workload VM).
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+# ============================================================================
+services:
+  postgres:
+    container_name: romm-postgres
+    environment:
+      POSTGRES_USER: romm
+      POSTGRES_DB: romm
+      POSTGRES_PASSWORD: ${ROMM_DB_PASSWORD:?missing}
+      PGDATA: /var/lib/postgresql/17/docker
+      TZ: Europe/Berlin
+    image: ${ROMM_POSTGRES_IMAGE:?set the pinned image}
+    user: "999:999"
+    shm_size: 256m
+    volumes:
+      - type: bind
+        source: ${APP_DATA:?set the data folder}/postgres
+        target: /var/lib/postgresql
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U romm -d romm"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    pids_limit: 256
+    mem_limit: 512m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  redis:
+    image: ${ROMM_VALKEY_IMAGE:?set the pinned image}
+    container_name: romm-redis
+    user: "568:568"
+    environment:
+      REDIS_PASSWORD: ${ROMM_REDIS_PASSWORD:?missing}
+      REDISCLI_AUTH: ${ROMM_REDIS_PASSWORD:?missing}
+    # The password goes in through stdin, so it does not show up in the process list.
+    command: ["sh", "-c", "printf 'port 6379\\nrequirepass %s\\n' \"$$REDIS_PASSWORD\" | exec valkey-server -"]
+    volumes:
+      - type: bind
+        source: ${APP_DATA:?set the data folder}/redis
+        target: /data
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -h 127.0.0.1 -p 6379 ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    pids_limit: 64
+    mem_limit: 256m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  romm:
+    image: ${ROMM_IMAGE:?set the pinned image}
+    container_name: romm
+    user: "568:568"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      ROMM_BASE_PATH: /romm
+      ROMM_DB_DRIVER: postgresql
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: romm
+      DB_USER: romm
+      DB_PASSWD: ${ROMM_DB_PASSWORD:?missing}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${ROMM_REDIS_PASSWORD:?missing}
+      ROMM_AUTH_SECRET_KEY: ${ROMM_AUTH_SECRET_KEY:?missing}
+      IGDB_CLIENT_ID: ${IGDB_CLIENT_ID:-}
+      IGDB_CLIENT_SECRET: ${IGDB_CLIENT_SECRET:-}
+      STEAMGRIDDB_API_KEY: ${STEAMGRIDDB_API_KEY:-}
+      DISABLE_DOWNLOAD_ENDPOINT_AUTH: "false"
+      ENABLE_RESCAN_ON_FILESYSTEM_CHANGE: "false"
+      ENABLE_SCHEDULED_RESCAN: "false"
+      TZ: Europe/Berlin
+    ports:
+      - "${APP_BIND:-127.0.0.1}:30061:8080"
+    volumes:
+      - type: bind
+        source: ${APP_DATA:?set the data folder}/library
+        target: /romm/library
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${APP_DATA:?set the data folder}/assets
+        target: /romm/assets
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${APP_DATA:?set the data folder}/resources
+        target: /romm/resources
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${APP_DATA:?set the data folder}/config
+        target: /romm/config
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "curl", "--silent", "--output", "/dev/null", "--show-error", "--fail", "http://127.0.0.1:8080/api/heartbeat"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+    pids_limit: 512
+    mem_limit: 2g
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

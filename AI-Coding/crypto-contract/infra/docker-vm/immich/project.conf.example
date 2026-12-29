@@ -1,0 +1,18 @@
+# ============================================================================
+# Project: J. Apps - AI-Coding Tooling
+# Module: AI-Coding/crypto-contract / infra/docker-vm/immich/project.conf.example
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 0.9.0
+# Description: Host settings of the immich project, installed as /etc/japps/projects/immich.conf.
+#   The *_IMAGE pins live here so Flare's update watch can read them (japps-images).
+# New in v0.9.0: first version (move from the NAS app catalog to the workload VM).
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+# ============================================================================
+DIR=/home/<user>/immich
+COMPOSE_FILES=-f docker-compose.yml --env-file /run/japps/immich/.env
+APP_BIND=127.0.0.1
+APP_DATA=/srv/japps-data/immich
+IMMICH_POSTGRES_IMAGE=ghcr.io/immich-app/postgres:15-vectorchord0.4.3-pgvectors0.2.0@sha256:bcf0e3c6a35df94ee8cd7ad413b5d1a5a0ff18fead0bb241b413f6d664110310
+IMMICH_VALKEY_IMAGE=ghcr.io/valkey-io/valkey:9.2.2@sha256:1789cb9924bde095461d6d1f4543deefa5929aaff7808a86f4b8f0f275a60b91
+IMMICH_ML_IMAGE=ghcr.io/immich-app/immich-machine-learning:v4.0.1@sha256:0d8d2f2fcb6da353f4b1ed033300f96748b4a22153bea0d7c47f95053637ccc5
+IMMICH_SERVER_IMAGE=ghcr.io/immich-app/immich-server:v4.0.1@sha256:f77527b0defb6cb2a031913d654664096258383d80888cae77c15661b9593907
