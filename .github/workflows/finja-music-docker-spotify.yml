@@ -24,8 +24,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Match the Python 3.11 runtime declared in the Dockerfile and README.
-        python-version: ["3.11"]
+        # 3.14 is the version in the Dockerfile, 3.11 the oldest one FastAPI supports.
+        python-version: ["3.11", "3.14"]
 
     steps:
       - name: Check out code
@@ -52,10 +52,8 @@ jobs:
           # Test Tools (httpx2: requirements.txt pins starlette>=1.0.0,
           # whose TestClient hard-requires httpx2 -- httpx alone isn't enough)
           pip install pytest pytest-cov pytest-mock httpx httpx2
-          # App Dependencies (Core requirements)
-          pip install fastapi uvicorn requests
-          # Install from requirements.txt if present
-          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          # The same hash-checked versions as in the image
+          pip install --only-binary=:all: --require-hashes -r requirements.lock
 
       - name: Run app tests
         working-directory: ./Finja-music/finja-music-docker-spotify
@@ -75,7 +73,7 @@ jobs:
           path: Finja-music/finja-music-docker-spotify/coverage.xml
 
       - name: Upload coverage reports to Codecov
-        uses: codecov/codecov-action@v7
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: Finja-music/finja-music-docker-spotify/coverage.xml

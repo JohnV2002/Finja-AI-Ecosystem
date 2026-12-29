@@ -1,0 +1,24 @@
+{
+  "scan_exclude": [
+    {
+      "path": "jcomm/**",
+      "reason": "Vendored jcomm runtime validated byte-for-byte by the Communication Contract."
+    },
+    {
+      "path": "merge_bpm.py",
+      "reason": "Console tool for the PC: its printed statistics are the result."
+    },
+    {
+      "path": "SongsDB/jank_controller.py",
+      "reason": "Console tool for the PC: its printed progress is the user interface."
+    },
+    {
+      "path": "jank_scraper.js",
+      "reason": "Spicetify extension without a page of its own: the console is its only output."
+    },
+    {
+      "path": "spotify_reauth.py",
+      "reason": "Interactive console tool for the PC (All-in-One edition): its printed lines are the user interface."
+    }
+  ]
+}

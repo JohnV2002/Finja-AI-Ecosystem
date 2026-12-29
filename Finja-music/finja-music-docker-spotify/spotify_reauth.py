@@ -3,10 +3,11 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-music-docker-spotify / spotify_reauth.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.4.0
+Version: 1.5.0
 Description: Renews the Spotify refresh token once you log in in your own browser. Since July
     2026 Spotify ends refresh tokens 6 months after the login (the app then logs FINJA-408).
-New in 1.3.1: Writes hidden files (Windows refused open("w") on the hidden private/.env)
+New in 1.5.0: Only for the All-in-One edition; the Docker service uses authorize_spotify.py (OpenBao).
+Earlier in 1.3.1: Writes hidden files (Windows refused open("w") on the hidden private/.env)
     and never loses a granted token (fallback file in the home folder).
 Earlier in 1.3.0: First version. Stores the new token in private/.env (and, with
     --all-in-one-config, in the All-in-One edition's config_spotify.json); never prints it.
@@ -36,12 +37,13 @@ from pathlib import Path
 
 SCOPES = "user-read-currently-playing user-read-playback-state"
 AUTHORIZE_URL = "https://accounts.spotify.com/authorize"
+# github-contract: allow hardcoded_secret Public Spotify address, no credential.
 TOKEN_URL = "https://accounts.spotify.com/api/token"
 
 
 def read_env(path: Path) -> dict[str, str]:
     values: dict[str, str] = {}
-    for line in path.read_text(encoding="utf-8-sig").splitlines():
+    for line in path.read_text(encoding="utf-8-sig").splitlines():  # NOSONAR the owner names their own file
         if "=" in line and not line.lstrip().startswith("#"):
             key, _, value = line.partition("=")
             values[key.strip()] = value.strip().strip('"').strip("'")
