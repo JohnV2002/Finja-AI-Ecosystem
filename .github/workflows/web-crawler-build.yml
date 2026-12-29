@@ -25,4 +25,6 @@ jobs:
         
       - name: Build Docker image for Web-Crawler
         working-directory: ./finja-Open-Web-UI/finja-web-crawler
-        run: docker build . --file Dockerfile --tag finja-web-crawler:latest
+        run: |
+          docker build . --file Dockerfile --tag finja-web-crawler:check
+          docker build . --file Dockerfile.tor --tag finja-web-crawler-tor:check

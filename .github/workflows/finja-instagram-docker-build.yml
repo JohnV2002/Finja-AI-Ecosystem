@@ -24,3 +24,21 @@ jobs:
       - name: Build Docker image
         working-directory: ./finja-instagram
         run: docker build . --file Dockerfile --tag finja-instagram:check
+
+      # No VPN, no login and no visit to the site: the tab stays on about:blank.
+      - name: Start the hardened container and wait for Chromium
+        run: |
+          docker run -d --name check --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,size=384m \
+            --cap-drop ALL --security-opt no-new-privileges:true --pids-limit 400 --memory 1g \
+            finja-instagram:check
+          for _ in $(seq 1 30); do
+            if docker exec check python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8061/health', timeout=3).read())"; then
+              docker exec check sh -c 'for p in /proc/[0-9]*; do if tr "\0" " " < "$p/cmdline" 2>/dev/null | grep -q "[r]emote-debugging-port=9222.*about:blank"; then kill "${p#/proc/}"; fi; done' || true
+              sleep 5
+              test "$(docker inspect -f '{{.State.Running}}' check)" = false && echo "stops with Chromium" && exit 0
+              echo "the container outlived Chromium"; docker logs check; exit 1
+            fi
+            sleep 2
+          done
+          docker logs check
+          exit 1

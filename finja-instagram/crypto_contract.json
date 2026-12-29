@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "profile": "pq-hybrid-2026",
+  "project": {
+    "id": "finja-instagram",
+    "languages": [
+      "python"
+    ]
+  },
+  "data": {
+    "customer_data": false,
+    "stores": [],
+    "operator_secrets": {
+      "account_cookies": "OpenBao KV v2, read only: the login of Finja's own Instagram account.",
+      "vpn_login": "OpenBao KV v2, read only.",
+      "signing_keys": "OpenBao KV v2, read only."
+    }
+  },
+  "keys": {
+    "provider": "openbao",
+    "kek_env_prefix": "JCRYPTO_KEK_",
+    "rotation_days": 90
+  },
+  "secrets": {
+    "source": "openbao",
+    "env_files": []
+  },
+  "exceptions": [],
+  "scan_exclude": []
+}

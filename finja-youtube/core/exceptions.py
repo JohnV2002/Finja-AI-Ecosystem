@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-youtube / core / exceptions.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.2.0
+Version: 2.0.0
 Description: Structured FINJA errors of the YouTube Shorts container (module finja-youtube).
 New in v1.2.0: First version: FINJA-109 cookie file, FINJA-538 Chrome unreachable,
     FINJA-539 unexpected request, FINJA-540 diagnostics probe, shared FINJA-512.

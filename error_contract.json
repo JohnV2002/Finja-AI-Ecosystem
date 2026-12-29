@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "title": "Error Code Legend",
-  "updated_at": "2026-12-29T13:35:54+00:00",
+  "updated_at": "2026-12-29T15:41:37+00:00",
   "description": "Public source of truth for every structured error code in this repository. Runtime implementations may remain module-local.",
   "namespaces": {
     "COMM": {
@@ -915,7 +915,7 @@
           "owner": "finja-web-crawler",
           "module": "finja-web-crawler",
           "category": "tool",
-          "description": "Starting or reaching a short-lived crawl worker failed.",
+          "description": "Retired in finja-web-crawler 3.0.0 (starting a short-lived crawl worker failed); the number stays reserved.",
           "source": "finja-Open-Web-UI/finja-web-crawler/core/exceptions.py",
           "base_class": "AppError",
           "to_inbox": true,
@@ -1053,6 +1053,18 @@
           "to_inbox": true,
           "introduced": "2026-12-29T13:35:54+00:00",
           "updated_at": "2026-12-29T13:35:54+00:00"
+        },
+        "544": {
+          "name": "CrawlerSettingsError",
+          "owner": "finja-web-crawler",
+          "module": "finja-web-crawler",
+          "category": "tool",
+          "description": "The web crawler settings could not be read from OpenBao.",
+          "source": "finja-Open-Web-UI/finja-web-crawler/core/exceptions.py",
+          "base_class": "AppError",
+          "to_inbox": true,
+          "introduced": "2026-12-29T15:41:37+00:00",
+          "updated_at": "2026-12-29T15:41:37+00:00"
         },
         "600": {
           "name": "PipelineError",
@@ -1534,6 +1546,18 @@
     },
     {
       "path": "finja-weather/jcomm/**",
+      "reason": "Vendored jcomm runtime; communication-contract gate checks upstream identity."
+    },
+    {
+      "path": "finja-Open-Web-UI/finja-web-crawler/jcomm/**",
+      "reason": "Vendored jcomm runtime; communication-contract gate checks upstream identity."
+    },
+    {
+      "path": "finja-youtube/jcomm/**",
+      "reason": "Vendored jcomm runtime; communication-contract gate checks upstream identity."
+    },
+    {
+      "path": "finja-instagram/jcomm/**",
       "reason": "Vendored jcomm runtime; communication-contract gate checks upstream identity."
     }
   ]

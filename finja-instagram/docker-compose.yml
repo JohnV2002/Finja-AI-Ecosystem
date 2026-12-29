@@ -5,188 +5,81 @@
 #   Project: Finja - Twitch Interactivity Suite
 #   Module:  finja-instagram
 #   Author:  J. Apps (JohnV2002 / Sodakiller1)
-#   Version: 1.2.0
+#   Version: 2.0.0
 #
-# ----------------------------------------------------------------------
+#   Two containers: the VPN, and the browser that has no network of its
+#   own. When the VPN is down, there is no internet (kill switch).
 #
-#   Copyright (c) 2026 J. Apps
-#   Licensed under the MIT License
+#   New in v2.0.0: pinned VPN image, port on loopback, read-only browser
+#   container; every secret comes from the environment of the caller
+#   (OpenBao through japps-secrets on the workload host, see README.md).
 #
-# ----------------------------------------------------------------------
-#
-#   Stack: Gluetun (VPN) + finja-instagram (Chrome + API), Desktop mode
-#   (no mobile emulation!) using ArrowDown Reel navigation.
-#   All traffic from finja-instagram is routed through the VPN tunnel.
-#   Kill Switch: if VPN drops → no internet → no IP leaks.
-#
-#   Service/volume names are deliberately suffixed (-instagram/-ig)
-#   instead of the generic names finja-youtube uses, so both stacks can
-#   run side by side on the same machine without colliding.
-#
-#   Setup:
-#     1. Copy .env.example to .env and fill in your VPN credentials
-#        (.env must stay in this directory -- Compose only auto-loads
-#        it from here for ${VAR} substitution, not from private/)
-#     2. Provide cookie file(s) in private/ (never synced/committed):
-#        - private/www.instagram.com_cookies.json (preferred)
-#        - private/www.instagram.com_cookies.txt (Netscape fallback)
-#     3. docker compose up -d --build
-#     4. docker compose logs -f
-#     5. Health: curl http://localhost:8061/health
-#
-#   New in v1.2.0:
-#     • The VPN container also joins the external network
-#       `analytics-ingest` (only the Analytics Collector is there).
-#       Gluetun lets exactly that subnet past the tunnel
-#       (INSTAGRAM_ANALYTICS_SUBNET -> FIREWALL_OUTBOUND_SUBNETS);
-#       everything else still leaves through the VPN only, DNS included.
-#     • Analytics (off by default) and the owner-only probe token are
-#       passed through from .env (INSTAGRAM_ANALYTICS_*, INSTAGRAM_PROBE_TOKEN)
-#
-#   Changelog v1.1.0:
-#     • Merged Production + GitHub tracks (2026-07-19): added the
-#       INSTAGRAM_TARGET_URL/FINJA_BRAIN_URL/DISCORD_WEBHOOK_URL
-#       passthroughs from GitHub
-#     • Cookie mounts moved to ./private/ (was project root) -- private/
-#       is never synced/committed
-#     • Kept Production's disambiguated service/volume names
-#       (gluetun-instagram, chrome-profile-ig, gluetun-ig-data,
-#       VPN_COUNTRY_IG) rather than GitHub's generic ones -- these exist
-#       specifically so this stack never collides with finja-youtube's
-#
+#   Copyright (c) 2026 J. Apps – Licensed under the MIT License.
 # ======================================================================
 
 services:
-  # ---- VPN Gateway (ProtonVPN via Gluetun) ----
-  gluetun-instagram:
-    image: qmcgaw/gluetun
-    container_name: finja-vpn-instagram
-    restart: unless-stopped
+  vpn:
+    image: ${GLUETUN_IMAGE:-qmcgaw/gluetun:v3.41.4@sha256:b395fc6795b153dbbbee49e30a44b3684dc111e924d4ccdf0b48d9c42a40a3f6}
+    container_name: finja-instagram-vpn
     cap_add:
       - NET_ADMIN
     devices:
       - /dev/net/tun:/dev/net/tun
-
-    # Ports defined here because finja-instagram has no own network —
-    # all traffic goes through gluetun, so ports must be mapped here.
     ports:
-      - "8061:8061"   # Instagram API (for dev/test, remove in production)
-
-    volumes:
-      - gluetun-ig-data:/gluetun
-
-    networks:
-      - default
-      - analytics-ingest
-
+      - "127.0.0.1:8061:8061"
     environment:
-      # ---- ProtonVPN Config ----
-      - VPN_SERVICE_PROVIDER=protonvpn
-      - VPN_TYPE=openvpn
-      # Credentials from .env (NEVER hardcode here!)
-      - OPENVPN_USER=${PROTON_USER}
-      - OPENVPN_PASSWORD=${PROTON_PASS}
-      # Server selection -- deliberately a DIFFERENT country than
-      # finja-youtube's VPN_COUNTRY, for IP diversity between the two
-      - SERVER_COUNTRIES=${VPN_COUNTRY_IG:-Germany}
-      # Free tier or Plus? (set to true for free-only servers)
-      - FREE_ONLY=false
-      # ---- Gluetun Settings ----
-      - TZ=Europe/Berlin
-      - UPDATER_PERIOD=24h
-      # Only the analytics-ingest subnet may bypass the tunnel (empty = nothing)
-      - FIREWALL_OUTBOUND_SUBNETS=${INSTAGRAM_ANALYTICS_SUBNET:-}
-
+      VPN_SERVICE_PROVIDER: protonvpn
+      VPN_TYPE: openvpn
+      OPENVPN_USER: ${OPENVPN_USER:?set the OpenVPN name of ProtonVPN}
+      OPENVPN_PASSWORD: ${OPENVPN_PASSWORD:?set the OpenVPN password of ProtonVPN}
+      SERVER_COUNTRIES: ${VPN_COUNTRY:-Germany}
+      # Only the Analytics Collector may be reached beside the tunnel (empty = nothing).
+      FIREWALL_OUTBOUND_SUBNETS: ${COLLECTOR_SUBNET:-}
+      TZ: Europe/Berlin
     healthcheck:
       test: ["CMD", "/gluetun-entrypoint", "healthcheck"]
       interval: 30s
       timeout: 10s
-      start_period: 30s
+      start_period: 60s
       retries: 5
-
-    logging:
-      driver: json-file
-      options:
-        max-size: "5m"
-        max-file: "3"
-
-  # ---- Instagram Reels Browser + API ----
-  finja-instagram:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: finja-instagram
-    restart: unless-stopped
-
-    # THE MAGIC: No own network — everything goes through gluetun!
-    # = built-in kill switch. VPN down → no internet.
-    network_mode: "service:gluetun-instagram"
-
-    depends_on:
-      gluetun-instagram:
-        condition: service_healthy
-
-    # No ports here! They are defined in the gluetun service above.
-
-    volumes:
-      # Persist Chrome profile (Instagram login cookies!)
-      - chrome-profile-ig:/data/chrome-profile
-      # Instagram cookies (JSON + TXT, injected at startup) -- live in
-      # private/, never synced/committed
-      - ./private/www.instagram.com_cookies.json:/app/www.instagram.com_cookies.json:ro
-      - ./private/www.instagram.com_cookies.txt:/app/www.instagram.com_cookies.txt:ro
-      # Screenshots (optional, for debugging)
-      - ./screenshots:/app/screenshots
-
-    environment:
-      - PYTHONUNBUFFERED=1
-      - TZ=Europe/Berlin
-      - INSTAGRAM_API_PORT=8061
-      - CHROME_PORT=9222
-      - INSTAGRAM_TARGET_URL=${INSTAGRAM_TARGET_URL:-about:blank}
-      - FINJA_BRAIN_URL=${FINJA_BRAIN_URL:-http://finja-ai:8051}
-      - DISCORD_WEBHOOK_URL=${DISCORD_WEBHOOK_URL:-}
-      # Analytics Contract (off by default) -> Analytics Collector -> Flare
-      - ANALYTICS_ENABLED=${INSTAGRAM_ANALYTICS_ENABLED:-false}
-      - ANALYTICS_ENDPOINT=${INSTAGRAM_ANALYTICS_ENDPOINT:-}
-      - ANALYTICS_TOKEN=${INSTAGRAM_ANALYTICS_TOKEN:-}
-      - ANALYTICS_ENVIRONMENT=${INSTAGRAM_ANALYTICS_ENVIRONMENT:-production}
-      # Owner-only diagnostics probe (empty = probe off)
-      - INSTAGRAM_PROBE_TOKEN=${INSTAGRAM_PROBE_TOKEN:-}
-
-    # Security
     security_opt:
       - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
+    restart: unless-stopped
 
-    # Resource Limits
-    deploy:
-      resources:
-        limits:
-          memory: 1G
-          cpus: "1.0"
-        reservations:
-          memory: 512M
-
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-networks:
-  # Shared only with the Analytics Collector, created once with a fixed subnet:
-  #   docker network create --subnet <private-subnet> analytics-ingest
-  analytics-ingest:
-    external: true
-
-volumes:
-  chrome-profile-ig:
-    name: finja-instagram-chrome-profile
-  gluetun-ig-data:
-    name: finja-instagram-gluetun
-
-# Later: Shared network with Finja Brain
-# Then gluetun needs an additional network for internal communication:
-# networks:
-#   finja-net:
-#     external: true
+  browser:
+    build: .
+    image: finja-instagram:2.0.0
+    container_name: finja-instagram
+    network_mode: "service:vpn"
+    depends_on:
+      vpn:
+        condition: service_healthy
+    environment:
+      TZ: Europe/Berlin
+      COOKIES_B64: ${COOKIES_B64:-}
+      JCOMM_KEY_FINJA_NERVEN_ZENTRALE_V3: ${JCOMM_KEY_FINJA_NERVEN_ZENTRALE_V3:-}
+      JCOMM_KEY_FLARE: ${JCOMM_KEY_FLARE:-}
+      ANALYTICS_ENABLED: ${ANALYTICS_ENABLED:-false}
+      ANALYTICS_ENDPOINT: ${ANALYTICS_ENDPOINT:-}
+      ANALYTICS_ENVIRONMENT: ${ANALYTICS_ENVIRONMENT:-production}
+      ANALYTICS_KEY: ${ANALYTICS_KEY:-}
+      ANALYTICS_CA_FILE: ${ANALYTICS_CA_FILE:-}
+    read_only: true
+    tmpfs:  # also holds the browser's profile: after a restart nothing is left of it
+      - /tmp:rw,nosuid,nodev,size=384m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 400
+    mem_limit: 1g
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8061/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    restart: unless-stopped
