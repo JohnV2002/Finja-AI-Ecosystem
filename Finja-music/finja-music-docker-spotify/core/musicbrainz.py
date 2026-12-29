@@ -2,8 +2,9 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-music-docker-spotify / core / musicbrainz.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.7.1
+Version: 1.7.2
 Description: Asks MusicBrainz whether there is a song. Its core data is CC0, so Finja may keep it forever.
+New in 1.7.2: The usual spelling of the artist wins, too: "The Weekend" is The Weeknd.
 New in 1.7.1: Asks again when MusicBrainz is busy, one search in place of two, and the usual spelling of a title wins.
 Copyright (c) 2026 J. Apps - Licensed under the MIT License.
 """
@@ -30,7 +31,7 @@ SECONDS_BETWEEN = 1.1
 LONGEST_WAIT_S = 4.0
 CONNECT_AND_READ_S = (2.5, 3)
 # When it is busy, it sends away two of three requests by chance and asks to come back after a second (seen on 2026-12-29).
-LAST_TRY_AFTER_S = 6.5
+LAST_TRY_AFTER_S = 8.0
 MOST_PATIENCE_S = 3.0
 MAX_BYTES = 1024 * 1024
 SIMILAR = 0.8
@@ -79,8 +80,9 @@ class MusicBrainz:
                  if alike(song.title, title) and (same_artist(song.artist, artist) or alike(song.artist, artist))]
         if not found:
             return None
-        usual = Counter(normalize(song.title) for song in found).most_common(1)[0][0]  # there are entries with typing mistakes, too
-        return next(song for song in found if normalize(song.title) == usual)
+        # There are entries with typing mistakes, too, and she would learn them for good: the spelling that most of them have wins.
+        names = [(normalize(song.title), normalize(song.artist)) for song in found]
+        return found[names.index(Counter(names).most_common(1)[0][0])]
 
     def _wait(self) -> None:
         """One after the other. Whoever would have to wait too long is told so and does not queue up."""
@@ -93,7 +95,7 @@ class MusicBrainz:
         self._sleep(start - now)
 
     def _ask(self, query: str) -> list[Song]:
-        began = self._clock()
+        began, tries = self._clock(), 0
         while True:
             self._wait()
             songs, pause = self._once(query)
@@ -101,7 +103,8 @@ class MusicBrainz:
                 return songs
             if self._clock() - began + pause > LAST_TRY_AFTER_S:
                 raise MusicLookupError("MusicBrainz is busy")
-            self._sleep(pause)
+            tries += 1
+            self._sleep(pause + 0.15 * tries)  # not always at the same moment of their second
 
     def _once(self, query: str) -> tuple[Optional[list[Song]], float]:
         """The songs, or None and how long to wait when everybody is sent away. When only we are too fast, we stop."""

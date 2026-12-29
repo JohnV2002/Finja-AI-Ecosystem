@@ -5,7 +5,7 @@
 //   Project: Finja - Twitch Interactivity Suite
 //   Module: finja-music-docker-spotify
 //   Author: J. Apps (JohnV2002 / Sodakiller1)
-//   Version: 1.7.1
+//   Version: 1.7.2
 //   Description: The absolute sledgehammer! Spicetify extension that
 //                scrapes BPM/Key from Spotify's DJ mode UI and POSTs
 //                it to the local jank_controller.py server.

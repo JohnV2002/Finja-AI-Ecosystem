@@ -1,12 +1,15 @@
-# 🎵 Finja Music System (Docker) v1.7.1
+# 🎵 Finja Music System (Docker) v1.7.2
 *Intelligent Spotify tracking, reaction generation & knowledge base for streamers. 💙*
 
-[![Version](https://img.shields.io/badge/version-1.7.1-blue.svg)](https://github.com/JohnV2002/finja-music-docker-spotify)
+[![Version](https://img.shields.io/badge/version-1.7.2-blue.svg)](https://github.com/JohnV2002/finja-music-docker-spotify)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](../../LICENSE)
 [![Python](https://img.shields.io/badge/python-3.14-yellow.svg)](https://www.python.org/)
 [![Docker](https://img.shields.io/badge/docker-ready-blue.svg)](https://www.docker.com/)
 
-> **✨ New in v1.7.1:**
+> **✨ New in v1.7.2:**
+> - **A typing mistake is no new song:** the spelling of title and artist that most entries of MusicBrainz have wins, so "The Weekend" is The Weeknd.
+>
+> **Changelog v1.7.1:**
 > - **MusicBrainz is often busy** and then sends requests away by chance. The service asks again after the pause it is told, for at most a few seconds, and still never more than once per second. One search replaces two, and the usual spelling of a title wins over entries with typing mistakes.
 >
 > **Changelog v1.7.0:**

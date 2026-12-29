@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-music-docker-spotify / core/song_memory.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.7.1
+Version: 1.7.2
 Description: Finja's own song memory: which songs are the same, what she feels about one overall, and
     how the memory of earlier versions becomes today's. It knows songs and feelings, never people.
 New in 1.6.0: First version (songs of the versions before 1.0 are taken over).

@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-music-docker-spotify / test_opinion.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.7.1
+Version: 1.7.2
 Description: Songs that somebody names: she decides once, keeps it without a trace of the person, and asks
     MusicBrainz politely.
 New in 1.7.0: First version.
@@ -231,6 +231,11 @@ def test_a_typing_mistake_finds_the_usual_spelling_and_the_right_artist():
     assert service.find("bohemian rapsody", "qeen") == Song("Bohemian Rhapsody", "Queen", "id-Bohemian Rhapsody") and len(web.asked) == 1
 
 
+def test_the_usual_spelling_of_the_artist_wins_too():
+    service, _, _ = lookup(found(("Blinding Lights", "The Weekend"), ("Blinding Lights", "The Weeknd"), ("Blinding Lights", "The Weeknd"), ("Blinding Lights", "Teddy Swims")))
+    assert service.find("blindign lights", "the weekend").artist == "The Weeknd"
+
+
 BUSY = (503, {}, {"Retry-After": "1", "X-RateLimit-Zone": "global"})
 
 
@@ -240,12 +245,12 @@ def test_when_it_is_busy_we_come_back_as_politely_as_it_asks():
     assert web.times == sorted(web.times) and all(later - earlier > 1.09 for earlier, later in zip(web.times, web.times[1:]))
 
 
-@pytest.mark.parametrize(("answer", "most"), [(BUSY, 7), ((503, {}, {"Retry-After": "9999"}), 3), ((503, {}, {"X-RateLimit-Zone": "ip", "Retry-After": "1"}), 1)])
+@pytest.mark.parametrize(("answer", "most"), [(BUSY, 8), ((503, {}, {"Retry-After": "9999"}), 3), ((503, {}, {"X-RateLimit-Zone": "ip", "Retry-After": "1"}), 1)])
 def test_but_not_forever_and_not_when_we_are_the_ones_who_are_too_fast(answer, most):
     service, web, _ = lookup(answer)
     with pytest.raises(MusicLookupError):
         service.find("Zeit", "Rammstein")
-    assert 1 <= len(web.asked) <= most and web.times[-1] - web.times[0] <= 7.6  # Finja waits for twelve seconds
+    assert 1 <= len(web.asked) <= most and web.times[-1] - web.times[0] <= 9.5  # Finja waits for twelve seconds
 
 
 def test_a_song_of_somebody_else_does_not_count():
