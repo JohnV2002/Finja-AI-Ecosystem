@@ -2,10 +2,15 @@
 #  Project: Finja Cloud Musik API Docker - Dockerfile
 #  Module: finja-music-docker-spotify
 #  Author: J. Apps (JohnV2002 / Sodakiller1)
-#  Version: 1.4.0
+#  Version: 1.5.0
 #  Description: Dockerfile for the Music API service.
 #
-#  ✨ New in 1.3.0:
+#  ✨ New in 1.5.0:
+#    • Digest-pinned Python 3.14; dependencies are hash-checked wheels from
+#      requirements.lock, so no compiler and no second stage are needed
+#    • Song data is mounted and never becomes part of the image
+#
+#  📜 Changelog 1.3.0:
 #    • Ships core/ (structured errors), the Analytics Contract sender, its
 #      contract file and listening_stats.py
 #
@@ -23,63 +28,28 @@
 #  Licensed under the MIT License.
 # =====================================================================
 
-# Stage 1: Builder
-# Compile and install dependencies here.
-FROM python:3.11-alpine AS builder
+ARG BASE_IMAGE=python:3.14-slim@sha256:a2b82f3c48559aa0a8446d9af49826b6e2b2016f4cd2afabfe6013ec53729170
+FROM ${BASE_IMAGE}
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
-# Install build tools
-RUN apk add --no-cache gcc linux-headers musl-dev
+COPY requirements.lock ./
+RUN pip install --no-cache-dir --only-binary=:all: --require-hashes -r requirements.lock \
+    && addgroup --system appgroup \
+    && adduser --system --ingroup appgroup appuser \
+    && mkdir -p Nowplaying Memory SongsDB \
+    && chown appuser:appgroup Nowplaying Memory SongsDB
 
-# Copy requirements.txt
-COPY requirements.txt .
+# Application files stay owned by root: the service cannot change its own code.
+COPY app.py authorize_spotify.py listening_stats.py analytics_sender.py ./
+COPY config_min.json analytics_contract.json communication_contract.json ./
+COPY contracts/communication ./contracts/communication
+COPY core ./core
+COPY jcomm ./jcomm
 
-# Install Python dependencies
-RUN pip install --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
-
-# ---
-
-# Stage 2: Final
-# This is the actual image used at the end.
-FROM python:3.11-alpine
-
-WORKDIR /app
-
-# Create directories, user, and set permissions
-RUN addgroup -S appgroup && \
-    adduser -S appuser -G appgroup && \
-    mkdir -p Nowplaying Memory SongsDB cache && \
-    chown -R appuser:appgroup /app Nowplaying Memory SongsDB cache
-
-# Copy installed packages from the builder stage
-COPY --from=builder /usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
-
-# Copy executable files (like uvicorn) - Set to read-only (SonarQube Security)
-COPY --from=builder --chmod=555 /usr/local/bin /usr/local/bin
-
-# Copy read-only application files as root-owned (SonarQube S6504 + S7020)
-# appuser can still read/execute via chmod=555, but cannot modify application code
-COPY --chown=root:root --chmod=555 app.py .
-COPY --chown=root:root --chmod=555 config_min.json .
-COPY --chown=root:root --chmod=555 requirements.txt .
-COPY --chown=root:root --chmod=555 listening_stats.py analytics_sender.py analytics_contract.json ./
-COPY --chown=root:root --chmod=555 core ./core
-
-# Copy writable data directories as appuser-owned (app needs write access at runtime)
-COPY --chown=appuser:appgroup --chmod=555 Memory ./Memory
-COPY --chown=appuser:appgroup --chmod=555 SongsDB ./SongsDB
-
-# Ensure data directories are writable at runtime for the appuser (required for app data storage)
-RUN chown -R appuser:appgroup Nowplaying Memory SongsDB cache && \
-    chmod -R 750 Nowplaying Memory SongsDB cache
-
-# Switch to non-privileged user
 USER appuser
-
-# Expose the port
 EXPOSE 8022
-
-# Standard start command (Exec form to satisfy SonarQube S7019)
-CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8022"]
+CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8022", "--no-access-log"]

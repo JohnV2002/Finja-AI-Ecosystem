@@ -7,11 +7,19 @@
   Project: Finja - Twitch Interactivity Suite
   Module: finja-music-docker-spotify
   Author: J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.4.0
+  Version: 1.5.0
   Description: Core logic for Spotify integration, knowledge base
                lookups, and reaction generation.
 
-  ✨ New in 1.3.1:
+  ✨ New in 1.5.0:
+    • Settings and the Spotify login come from OpenBao, a renewed login is stored
+      there at once (FINJA-542 when it cannot be reached); no .env file any more
+    • Everything except / and /health only answers signed requests (jcomm)
+    • Finja's song memory is never overwritten when it could not be read
+    • No pickle cache: the song index is rebuilt from JSON in milliseconds
+    • Songs are only logged with "debug": true; the memory keeps days, not times
+
+  📜 Changelog 1.3.1:
     • Module version aligned (spotify_reauth.py hidden-file fix); no change here
 
   ✨ Changelog 1.3.0:
@@ -56,14 +64,21 @@
 
 ======================================================================
 """
-import os, time, json, secrets, re, pickle, hashlib, threading
+import json
+import logging
+import os
+import re
+import secrets
+import sys
+import threading
+import time
 from pathlib import Path
-from typing import Optional, Tuple, Dict
+from typing import Annotated, Optional, Tuple, Dict
 from datetime import datetime, timezone
 
 import requests
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from analytics_sender import AnalyticsConfig, AnalyticsSender
@@ -73,14 +88,21 @@ from core.exceptions import (
     MusicDockerApiUnexpectedError,
     MusicDockerDiagnosticsProbeError,
     MusicDockerLoopError,
+    MusicTokenStoreError,
     SpotifyReauthorizationRequiredError,
 )
+from core.openbao import MusicVault
+from jcomm import Accepted, Receiver, Refusal, env_keys
 from listening_stats import average_listen_seconds
 
 # --- Paths & Config ---
 SCRIPT_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = SCRIPT_DIR / "config_min.json"
 cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+
+# The service reads its own OpenBao records into process memory.
+vault = MusicVault(os.getenv("FINJA_MUSIC_BAO_DIR", "/run/secrets/finja-musik-api"))
+settings = vault.settings()
 
 OUTPUT_DIR = (SCRIPT_DIR / cfg.get("fixed_outputs", "Nowplaying")).resolve()
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -91,15 +113,17 @@ GENRES_TXT   = OUTPUT_DIR / "spotify_genre.txt"
 REACTION_TXT_LEGACY = OUTPUT_DIR / "spotify__reaction.txt"
 
 # --- Utils ---
-DEBUG = bool(cfg.get("debug", True))
+DEBUG = bool(cfg.get("debug", False))
+logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(message)s", stream=sys.stdout)
+LOGGER = logging.getLogger("finja_music")
 
 # Regex patterns (SonarQube S1192)
 RE_NON_ALPHANUMERIC = r"[^\w\s]"
 RE_MULTI_SPACE = r"\s{2,}"
 
 def log(msg):
-    """Prints a log message with timestamp."""
-    print(time.strftime("[%Y-%m-%d %H:%M:%S]"), msg)
+    """Writes one line to the service log."""
+    LOGGER.info("%s", msg)
 
 def _report_analytics_problem(problem: dict) -> None:
     error = AnalyticsDeliveryError(str(problem.get("message") or "analytics delivery failed"),
@@ -107,7 +131,7 @@ def _report_analytics_problem(problem: dict) -> None:
     log(f"{error.code} {error} context={error.context}")
 
 
-_analytics_config, _analytics_problem = AnalyticsConfig.from_environment(SCRIPT_DIR, version="1.4.0")
+_analytics_config, _analytics_problem = AnalyticsConfig.from_environment(SCRIPT_DIR, settings, version="1.5.0")
 analytics = AnalyticsSender(_analytics_config, root=SCRIPT_DIR, on_failure=_report_analytics_problem)
 _last_reported: Dict[str, float] = {}
 
@@ -145,8 +169,8 @@ def write_reaction(text: str):
     try:
         if REACTION_TXT_LEGACY.exists():
             atomic_write(REACTION_TXT_LEGACY, text)
-    except Exception as e:
-        log(f"[write_reaction] legacy write failed: {e}")
+    except OSError as exc:
+        report_throttled(MusicDockerLoopError("The legacy reaction file could not be written", cause=exc))
 
 def write_genres(text: str):
     """Writes the genre text to the output file."""
@@ -156,7 +180,7 @@ def read_json(path: Path, default):
     """Reads a JSON file safely, returning default on failure."""
     try:
         return json.loads(path.read_text(encoding="utf-8"))  # NOSONAR
-    except Exception:
+    except (OSError, ValueError):
         return default
 
 def write_json(path: Path, obj):
@@ -173,10 +197,8 @@ def read_file_stable(path: Path, settle_ms=cfg.get("sync_guard",{}).get("settle_
         time.sleep(settle_ms/1000.0)
     return last or ""
 
-# --- KB / Index + Cache ---
+# --- KB / Index ---
 KB_JSON  = (SCRIPT_DIR / cfg.get("songs_kb_path", "SongsDB/songs_kb.json")).resolve()
-KB_CACHE = (SCRIPT_DIR / cfg.get("kb_index_cache_path", "cache/kb_index.pkl")).resolve()
-KB_CACHE.parent.mkdir(parents=True, exist_ok=True)
 
 RX_PATH  = (SCRIPT_DIR / cfg.get("reactions", {}).get("path", "Memory/reactions.json")).resolve()
 CTX_PATH = (SCRIPT_DIR / cfg.get("reactions", {}).get("context", {}).get("path", "Memory/contexts.json")).resolve()
@@ -253,50 +275,20 @@ class KBIndex:
                 out["max_ambiguous_candidates"] = int(data.get("max_ambiguous_candidates", 1))
                 out["score_bias"] = float(data.get("score_bias", 0.0))
                 return out
-            except Exception:
+            except (ValueError, TypeError):
                 return {}
         return {}
 
-def load_kb_index_with_cache(json_path: Path, cache_path: Path) -> KBIndex:
-    """Loads the Knowledge Base, using a pickle cache if available and valid."""
-    jhash = ""
+def load_kb_index(json_path: Path) -> KBIndex:
+    """Loads the Knowledge Base; an unreadable one is reported and leaves Finja without known songs."""
     try:
-        jhash = hashlib.sha256(json_path.read_bytes()).hexdigest()
-        if cache_path.exists():
-            obj = pickle.loads(cache_path.read_bytes())  # NOSONAR
-            if obj.get("json_hash") == jhash and isinstance(obj.get("index"), KBIndex):
-                return obj["index"]
-    except Exception as e:
-        log(f"[KB] cache probe failed: {e}")
-
-    entries = []
-    raw_bytes = b""
-    try:
-        raw_bytes = json_path.read_bytes()
-        data = json.loads(raw_bytes.decode("utf-8"))
-        # Fixed SonarQube S3358: Refactored nested conditional expression
-        if isinstance(data, dict) and "songs" in data:
-            entries = data["songs"]
-        elif isinstance(data, list):
-            entries = data
-        else:
-            entries = []
-
-        if not jhash:
-            jhash = hashlib.sha256(raw_bytes).hexdigest()
-    except Exception as e:
-        log(f"[KB] load error: {e}")
-        entries = []
-
-    idx = KBIndex(entries)
-    try:
-        payload = {"json_hash": jhash or "nohash", "index": idx}
-        cache_path.parent.mkdir(parents=True, exist_ok=True)
-        cache_path.write_bytes(pickle.dumps(payload, protocol=pickle.HIGHEST_PROTOCOL))
-    except Exception as e:
-        log(f"[KB] cache save failed: {e}")
-
-    return idx
+        data = json.loads(json_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        report_failure(MusicDockerLoopError("The song database could not be read", cause=exc))
+        return KBIndex([])
+    if isinstance(data, dict):
+        data = data.get("songs", [])
+    return KBIndex(data if isinstance(data, list) else [])
 
 # --- Special-Version matcher (tolerant) ---
 SPECIAL_TAGS = cfg.get("special_version_tags", {})  # e.g. {"nightcore":[...], "speed up":[...]}
@@ -320,7 +312,20 @@ def detect_special_version_tags(title: str) -> Optional[str]:
 
 # --- Memory (simple JSON), Decay, Tails ---
 MEM_CFG = cfg.get("memory", {})
-def load_mem(): return read_json(MEM_PATH, {})
+
+
+def load_mem() -> Optional[dict]:
+    """Finja's song memory. None when it exists but cannot be read: then nothing may be written over it."""
+    if not MEM_PATH.exists():
+        return {}
+    try:
+        memory = json.loads(MEM_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        report_throttled(MusicDockerLoopError("Finja's song memory could not be read, it stays untouched", cause=exc))
+        return None
+    return memory if isinstance(memory, dict) else None
+
+
 def save_mem(d): write_json(MEM_PATH, d)
 
 def apply_decay(entry: dict):
@@ -451,7 +456,7 @@ def active_context() -> Tuple[str, dict]:
         p = (SCRIPT_DIR / source.get("path","Memory/game_state.txt")).resolve()
         try:
             current = p.read_text(encoding="utf-8").strip().lower() if p.exists() else ""
-        except Exception:
+        except (OSError, ValueError):
             current = ""
         current = source.get("map",{}).get(current, CONTEXTS.get("default_profile","neutral"))
     else:
@@ -482,7 +487,7 @@ class LRUCacheTTL:
 RESULT_CACHE = LRUCacheTTL(maxsize=512, ttl=90)
 
 # --- KB load ---
-KB = load_kb_index_with_cache(KB_JSON, KB_CACHE)
+KB = load_kb_index(KB_JSON)
 
 def get_genres_from_entry(e: dict) -> str:
     tags = list(e.get("tags", []))
@@ -504,10 +509,9 @@ def find_kb_entry(title:str, artist_csv:str) -> Optional[dict]:
             return first
     return None
 
-# --- Spotify client (ENV-only) ---
-SPOTIFY_CLIENT_ID     = os.getenv("SPOTIFY_CLIENT_ID","")
-SPOTIFY_CLIENT_SECRET = os.getenv("SPOTIFY_CLIENT_SECRET","")
-SPOTIFY_REFRESH_TOKEN = os.getenv("SPOTIFY_REFRESH_TOKEN","")
+# --- Spotify client (settings and login from OpenBao) ---
+SPOTIFY_CLIENT_ID     = settings.get("SPOTIFY_CLIENT_ID", "")
+SPOTIFY_CLIENT_SECRET = settings.get("SPOTIFY_CLIENT_SECRET", "")
 ACCESS_TOKEN = ""
 ACCESS_TOKEN_TS = 0
 TOKEN_REFRESH_INTERVAL_S = int(cfg.get("token_refresh_interval_s", 25*60))
@@ -556,13 +560,13 @@ def _oauth_error(response) -> str:
 def refresh_token():
     """Refreshes the Spotify OAuth access token; an expired or revoked login raises FINJA-408."""
     global ACCESS_TOKEN, ACCESS_TOKEN_TS
-    if not (SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET and SPOTIFY_REFRESH_TOKEN):
+    login = vault.load_login() if SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET else ""
+    if not login:
         raise SpotifyReauthorizationRequiredError(
-            "Spotify is not configured: SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET or SPOTIFY_REFRESH_TOKEN "
-            "is missing (private/.env)", reason="not_configured")
+            "No Spotify account is linked: run authorize_spotify.py", reason="not_configured")
     r = requests.post(
         'https://accounts.spotify.com/api/token',
-        data={'grant_type': 'refresh_token', 'refresh_token': SPOTIFY_REFRESH_TOKEN},
+        data={'grant_type': 'refresh_token', 'refresh_token': login},
         auth=(SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET),
         headers={'Content-Type': 'application/x-www-form-urlencoded'},
         timeout=10
@@ -571,25 +575,41 @@ def refresh_token():
         oauth_error = _oauth_error(r)
         if oauth_error in ("invalid_grant", "invalid_client"):
             raise SpotifyReauthorizationRequiredError(
-                f"Spotify login expired or was revoked ({oauth_error}); run spotify_reauth.py for a new refresh token",
+                f"Spotify login expired or was revoked ({oauth_error}); run authorize_spotify.py",
                 reason="reauthorization_needed", oauth_error=oauth_error, status_code=r.status_code)
         log(f"[spotify] refresh error {r.status_code}: response details omitted")
         r.raise_for_status()
     payload = r.json()
     ACCESS_TOKEN = payload['access_token']
     ACCESS_TOKEN_TS = time.time()
-    if payload.get("refresh_token") and payload["refresh_token"] != SPOTIFY_REFRESH_TOKEN:
-        log("[spotify] Spotify sent a new refresh token; run spotify_reauth.py to store one permanently")
+    renewed = str(payload.get("refresh_token") or "")
+    if renewed and not secrets.compare_digest(renewed.encode(), login.encode()):
+        vault.save_login(renewed)
+        log("[spotify] Spotify renewed the login, stored in OpenBao")
     log("[spotify] token refreshed")
 
 
+def _wait_for_new_login(seconds: int) -> None:
+    """Wait, but notice within a minute when somebody linked an account in the meantime."""
+    before = vault.version
+    for _ in range(seconds // 60):
+        time.sleep(60)
+        try:
+            vault.load_login()
+        except MusicTokenStoreError as error:
+            report_throttled(error, every_s=REAUTH_RETRY_S)
+            continue
+        if vault.version != before:
+            return
+
+
 def _on_reauthorization_needed(error: SpotifyReauthorizationRequiredError) -> None:
-    """Report and wait: a few quick tries, then quietly every 15 minutes until private/.env is renewed."""
+    """Report and wait: a few quick tries, then quietly every 15 minutes until an account is linked again."""
     global _reauth_failures
     _reauth_failures += 1
     _set_spotify_state(str(error.context.get("reason") or "reauthorization_needed"))
     report_failure(error)
-    time.sleep(60 if _reauth_failures < REAUTH_QUICK_TRIES else REAUTH_RETRY_S)
+    _wait_for_new_login(60 if _reauth_failures < REAUTH_QUICK_TRIES else REAUTH_RETRY_S)
 
 
 def _on_spotify_http_error(exc: requests.HTTPError) -> None:
@@ -615,6 +635,7 @@ def spotify_nowplaying() -> Tuple[str,str]:
     if not ACCESS_TOKEN or time.time()-ACCESS_TOKEN_TS>TOKEN_REFRESH_INTERVAL_S:
         refresh_token()
     r = requests.get('https://api.spotify.com/v1/me/player/currently-playing',
+                     # communication-contract: allow CM-SIG-001 Spotify is a foreign API with its own login.
                      headers={'Authorization': f'Bearer {ACCESS_TOKEN}'}, timeout=10)
     if r.status_code==204: return "",""
     r.raise_for_status()
@@ -760,7 +781,7 @@ def _update_memory_score(ment: dict, ctx: str, tier: str):
     now = time.time()
     c = ment.setdefault("contexts", {}).setdefault(ctx, {"seen": 0, "score": 0.0, "last_seen": 0})
     c["seen"] += 1
-    c["last_seen"] = now
+    c["last_seen"] = now - now % 86400  # the day is enough for the decay; the time would only be a listening log
 
     # Fixed S3358: Replaced nested ternary with explicit if/elif/else
     score_delta = 0.1
@@ -800,8 +821,9 @@ def compute_reaction(title:str, artists:str) -> Tuple[str,str]:
     # Case B: Known Song or Forced Bucket
     # Load Memory
     mem = load_mem()
+    known = mem or {}
     ekey = f"{KB._norm(kb_entry.get('title',''))} - {KB._norm(kb_entry.get('artist',''))}" if kb_entry else f"{KB._norm(title)} - {KB._norm(artists)}"
-    ment = mem.get(ekey, {"contexts":{}})
+    ment = known.get(ekey, {"contexts":{}})
     apply_decay(ment)
 
     # Determine Tier
@@ -823,9 +845,10 @@ def compute_reaction(title:str, artists:str) -> Tuple[str,str]:
     reaction = reaction.replace("{title}", title).replace("{artist}", artists).replace("{genres}", genres) + tail
 
     # Persist Memory
-    _update_memory_score(ment, ctx, tier)
-    mem[ekey]=ment
-    save_mem(mem)
+    if mem is not None:
+        _update_memory_score(ment, ctx, tier)
+        mem[ekey]=ment
+        save_mem(mem)
 
     RESULT_CACHE.set(key, (reaction, genres))
     return reaction, genres
@@ -893,45 +916,50 @@ def _process_final_result(title: str, artists: str, ctx: str, last_written: Opti
         
     return last_written, cooldown_until, current_output
 
-def tick_loop():
-    """Main background loop to monitor Spotify and trigger updates."""
+def _tick() -> None:
+    """One look at Spotify: a new song, the listening phase or the final reaction."""
     global pending_until, mid_from, cooldown_until, last_key, last_song_log_ts, last_written, current_output
     global _reauth_failures
+    title, artists = spotify_nowplaying()
+    _reauth_failures = 0
+    _set_spotify_state("ok")
+    if not title and not artists:
+        time.sleep(INTERVAL_S)
+        return
+
+    ctx, _ = active_context()
+    key = (title, artists, ctx)
+    now = time.time()
+
+    # New song? -> Listening & Genres immediately + log once
+    if key != last_key:
+        last_key = key
+        pending_until, mid_from, cooldown_until, current_output = _init_new_song_state(title, artists, ctx, now)
+        last_song_log_ts = now
+    elif now - last_song_log_ts > 20:  # keep-alive: at most every 20s
+        dbg(f"[song-keepalive] > {title} - {artists} | ctx={ctx} (still pending)")
+        last_song_log_ts = now
+
+    # still pending?
+    if now < pending_until:
+        cooldown_until, current_output = _process_pending_mode(now, mid_from, cooldown_until, current_output)
+        time.sleep(INTERVAL_S)
+        return
+
+    # final compute
+    last_written, cooldown_until, current_output = _process_final_result(
+        title, artists, ctx, last_written, cooldown_until, current_output)
+
+
+def tick_loop():
+    """Main background loop to monitor Spotify and trigger updates."""
     while True:
         try:
-            title, artists = spotify_nowplaying()
-            _reauth_failures = 0
-            _set_spotify_state("ok")
-            if not title and not artists:
-                time.sleep(INTERVAL_S)
-                continue
-
-            ctx, _ = active_context()
-            key = (title, artists, ctx)
-            now = time.time()
-
-            # New song? -> Listening & Genres immediately + log once
-            if key != last_key:
-                last_key = key
-                pending_until, mid_from, cooldown_until, current_output = _init_new_song_state(title, artists, ctx, now)
-                last_song_log_ts = now
-            else:
-                # Keep-alive: at most every 20s
-                if now - last_song_log_ts > 20:
-                    dbg(f"[song-keepalive] > {title} - {artists} | ctx={ctx} (still pending)")
-                    last_song_log_ts = now
-
-            # still pending?
-            if now < pending_until:
-                cooldown_until, current_output = _process_pending_mode(now, mid_from, cooldown_until, current_output)
-                time.sleep(INTERVAL_S)
-                continue
-
-            # final compute
-            last_written, cooldown_until, current_output = _process_final_result(title, artists, ctx, last_written, cooldown_until, current_output)
-
+            _tick()
         except SpotifyReauthorizationRequiredError as error:
             _on_reauthorization_needed(error)
+        except MusicTokenStoreError as error:
+            report_throttled(error)
         except requests.HTTPError as exc:
             _on_spotify_http_error(exc)
         except Exception as exc:  # loop boundary: keep polling, one structured report per minute
@@ -945,17 +973,39 @@ async def _lifespan(_app: FastAPI):
     if _analytics_problem:
         _report_analytics_problem({"message": "analytics stays off", "reason": _analytics_problem})
     analytics.start()
-    yield
-    analytics.stop()
+    try:
+        yield
+    finally:
+        analytics.stop()
 
 
-app = FastAPI(lifespan=_lifespan)
+# No public API description: only declared services call this one (communication_contract.json).
+app = FastAPI(lifespan=_lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+receiver = Receiver.from_contract(SCRIPT_DIR, env_keys(environ=settings),
+                                  observer=analytics.enqueue if analytics.enabled else None,
+                                  project_id="finja-music-docker-spotify")
+
+
+def signed_call(request: Request) -> Accepted:
+    """Who calls and with which checked parameters; anything unsigned is refused before it is read."""
+    if request.headers.get("content-length", "0") != "0" or "transfer-encoding" in request.headers:
+        raise Refusal("too-large")
+    query = request.url.query
+    return receiver.check("GET", request.url.path + (f"?{query}" if query else ""), request.headers, b"")
+
+
+SignedCall = Annotated[Accepted, Depends(signed_call)]
+
+
+@app.exception_handler(Refusal)
+async def refused(_request: Request, exc: Refusal) -> JSONResponse:
+    return JSONResponse(status_code=exc.status, content=exc.to_dict())
 
 
 @app.exception_handler(AppError)
 async def structured_error(_request: Request, exc: AppError) -> JSONResponse:
     report_failure(exc)
-    return JSONResponse(status_code=500, content={"error": {"code": exc.code, "message": str(exc)}})
+    return JSONResponse(status_code=500, content={"error": {"code": exc.code}})
 
 
 @app.exception_handler(Exception)
@@ -964,15 +1014,12 @@ async def unexpected_error(request: Request, exc: Exception) -> JSONResponse:
     error = MusicDockerApiUnexpectedError(f"{request.method} {request.url.path} failed unexpectedly", cause=exc,
                                           endpoint=request.url.path)
     report_failure(error)
-    return JSONResponse(status_code=500, content={"error": {"code": error.code, "message": str(error)}})
+    return JSONResponse(status_code=500, content={"error": {"code": error.code}})
 
 
 @app.get("/diagnostics/probe")
-def diagnostics_probe(token: str = ""):
-    """Owner-only: averages listening time before any song finished (the onboarding pilot's real bug)."""
-    expected = os.getenv("MUSIC_DOCKER_PROBE_TOKEN", "")
-    if not expected or not secrets.compare_digest(token, expected):
-        raise HTTPException(status_code=404, detail="Not found")
+def diagnostics_probe(_call: SignedCall):
+    """Flare only: averages listening time before any song finished (the onboarding pilot's real bug)."""
     try:
         value = average_listen_seconds([])
     except ZeroDivisionError as exc:
@@ -998,12 +1045,12 @@ def health():
     return {"ok": True, "time": datetime.now(timezone.utc).isoformat(), "spotify": dict(SPOTIFY_STATE)}
 
 @app.get("/get/Finja")
-def get_finja():
+def get_finja(_call: SignedCall):
     return JSONResponse(current_output)
 
 
 @app.get("/get/songs")
-def get_songs(artist: str = "", genre: str = "", limit: int = 500):
+def get_songs(call: SignedCall):
     """
     Returns enriched songs from the KB with BPM, Energy, Key etc.
 
@@ -1014,6 +1061,8 @@ def get_songs(artist: str = "", genre: str = "", limit: int = 500):
 
     Returns: {"songs": [...], "total": N, "filtered": N}
     """
+    artist, genre = call.params.get("artist", ""), call.params.get("genre", "")
+    limit = int(call.params.get("limit", "500"))
     songs = []
     for e in KB.entries:
         song = {
@@ -1052,7 +1101,7 @@ def get_songs(artist: str = "", genre: str = "", limit: int = 500):
 
 
 @app.get("/get/song_features")
-def get_song_features(title: str = "", artist: str = ""):
+def get_song_features(call: SignedCall):
     """
     Returns enriched features for a specific song.
 
@@ -1062,12 +1111,13 @@ def get_song_features(title: str = "", artist: str = ""):
 
     Returns: Song entry with BPM, Key, Energy etc. or 404
     """
+    title, artist = call.params.get("title", ""), call.params.get("artist", "")
     if not title and not artist:
         return JSONResponse({"error": "title or artist required"}, status_code=400)
 
     entry = find_kb_entry(title, artist)
     if not entry:
-        return JSONResponse({"error": "Song not found in KB", "title": title, "artist": artist}, status_code=404)
+        return JSONResponse({"error": "Song not found in KB"}, status_code=404)
 
     return JSONResponse({
         "title": entry.get("title", ""),

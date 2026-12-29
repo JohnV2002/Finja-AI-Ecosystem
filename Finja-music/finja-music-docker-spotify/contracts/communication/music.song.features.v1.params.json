@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Query of GET /get/song_features",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "title": {
+      "type": "string",
+      "maxLength": 300
+    },
+    "artist": {
+      "type": "string",
+      "maxLength": 300
+    }
+  }
+}

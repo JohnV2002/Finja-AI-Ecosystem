@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "title": "Error Code Legend",
-  "updated_at": "2026-12-29T11:52:20+00:00",
+  "updated_at": "2026-12-29T12:40:05+00:00",
   "description": "Public source of truth for every structured error code in this repository. Runtime implementations may remain module-local.",
   "namespaces": {
     "COMM": {
@@ -276,7 +276,7 @@
         },
         "103": {
           "name": "SpotifyNotConfiguredError",
-          "owner": "finja",
+          "owner": "finja-chat",
           "module": "finja-chat",
           "category": "config",
           "description": "Spotify is not configured for song requests",
@@ -670,9 +670,21 @@
           "introduced": "",
           "updated_at": ""
         },
+        "512": {
+          "name": "AnalyticsDeliveryError",
+          "owner": "",
+          "module": "analytics",
+          "category": "tool",
+          "description": "Analytics events could not be delivered to the collector (shared by all FINJA modules, no single owner)",
+          "source": "finja-chat/core/exceptions.py",
+          "base_class": "AppError",
+          "to_inbox": false,
+          "introduced": "2026-10-24T14:49:31+00:00",
+          "updated_at": "2026-10-24T14:49:31+00:00"
+        },
         "513": {
           "name": "SongRequestUnexpectedError",
-          "owner": "finja",
+          "owner": "finja-chat",
           "module": "finja-chat",
           "category": "tool",
           "description": "A song request failed unexpectedly",
@@ -684,7 +696,7 @@
         },
         "514": {
           "name": "ChatDiagnosticsProbeError",
-          "owner": "finja",
+          "owner": "finja-chat",
           "module": "finja-chat",
           "category": "tool",
           "description": "Finja Chat diagnostics probe hit a real bug",
@@ -1017,6 +1029,18 @@
           "to_inbox": true,
           "introduced": "2026-12-29T11:52:20+00:00",
           "updated_at": "2026-12-29T11:52:20+00:00"
+        },
+        "542": {
+          "name": "MusicTokenStoreError",
+          "owner": "finja-music-docker-spotify",
+          "module": "finja-music-docker",
+          "category": "tool",
+          "description": "Settings or the Spotify login could not be read from or stored in OpenBao.",
+          "source": "Finja-music/finja-music-docker-spotify/core/exceptions.py",
+          "base_class": "AppError",
+          "to_inbox": true,
+          "introduced": "2026-12-29T12:40:05+00:00",
+          "updated_at": "2026-12-29T12:40:05+00:00"
         },
         "600": {
           "name": "PipelineError",
@@ -1490,6 +1514,10 @@
   "scan_exclude": [
     {
       "path": "finja-chat/jcomm/**",
+      "reason": "Vendored jcomm runtime; communication-contract gate checks upstream identity."
+    },
+    {
+      "path": "Finja-music/finja-music-docker-spotify/jcomm/**",
       "reason": "Vendored jcomm runtime; communication-contract gate checks upstream identity."
     }
   ]

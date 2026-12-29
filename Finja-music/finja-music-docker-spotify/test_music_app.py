@@ -7,9 +7,12 @@
   Project: Finja - Twitch Interactivity Suite
   Module: finja-music-docker-spotify
   Author: J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.4.0
+  Version: 1.5.0
 
-  ✨ New in 1.2.0:
+  ✨ New in 1.5.0:
+    • Signed requests; a broken app.py fails instead of skipping every test
+
+  📜 Changelog 1.2.0:
     • Adopted into Production ("Finja Musik Docker" folder) as part of
       the module version/header unification (2026-07-20) -- 6 new tests
       carried over from GitHub (song-features endpoint coverage)
@@ -36,8 +39,7 @@ import json
 import tempfile
 import shutil
 from pathlib import Path
-from unittest.mock import patch, MagicMock
-from typing import Any, Optional
+from unittest.mock import patch
 
 # =============================================================================
 # Configuration & Setup
@@ -45,55 +47,22 @@ from typing import Any, Optional
 
 BASE_DIR = Path(__file__).resolve().parent
 
-# Global references - will be set by load_app_safely()
-app_module: Any = None
-TestClient: Any = None
-APP_LOADED = False
+sys.path.insert(0, str(BASE_DIR))
+
+# Without the background loop. A broken app.py fails here instead of skipping every test.
+with patch('threading.Thread.start'):
+    import app as app_module
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from jcomm import Receiver, sign_request  # noqa: E402
+
+V3 = "finja-nerven-zentrale-v3"
+KEYS = {V3: os.urandom(32), "flare": os.urandom(32)}
 
 
-def load_app_safely():
-    """
-    Imports app.py while suppressing the background thread loop.
-    Returns True if successful.
-    """
-    global app_module, TestClient, APP_LOADED
-    
-    app_path = BASE_DIR / "app.py"
-    if not app_path.exists():
-        print(f"⚠️ app.py not found at {app_path}")
-        return False
-
-    # Patch threading.Thread.start() to prevent background loop
-    with patch('threading.Thread.start'):
-        try:
-            # Add current dir to path
-            if str(BASE_DIR) not in sys.path:
-                sys.path.insert(0, str(BASE_DIR))
-            
-            # Import the app module
-            import app as imported_app
-            app_module = imported_app
-            APP_LOADED = True
-            print("✅ app.py imported successfully")
-            
-        except Exception as e:
-            print(f"❌ Error importing app.py: {e}")
-            return False
-
-    # Try to import TestClient
-    try:
-        from fastapi.testclient import TestClient as TC
-        TestClient = TC
-        print("✅ FastAPI TestClient available")
-    except ImportError:
-        print("⚠️ FastAPI/httpx not installed - API tests will be skipped")
-        TestClient = None
-    
-    return True
-
-
-# Load app at module level
-APP_LOADED = load_app_safely()
+def signed(path: str, caller: str = V3) -> dict:
+    return sign_request("GET", path, b"", key_id=caller, key=KEYS[caller])
 
 
 # =============================================================================
@@ -131,21 +100,7 @@ class TestFileStructure(unittest.TestCase):
         if not config_path.exists():
             self.skipTest("config_min.json not found")
         
-        try:
-            data = json.loads(config_path.read_text(encoding="utf-8"))
-            self.assertIsInstance(data, dict)
-        except json.JSONDecodeError as e:
-            self.fail(f"config_min.json is invalid JSON: {e}")
-
-    def test_directory_structure(self):
-        """Test: Data directories should exist or be creatable."""
-        required_dirs = ["Nowplaying", "Memory", "SongsDB", "cache"]
-        
-        for d in required_dirs:
-            dir_path = BASE_DIR / d
-            # Note: Directories may not exist in fresh clone
-            if not dir_path.exists():
-                print(f"ℹ️ Directory '{d}' missing (ok if fresh install)")
+        self.assertIsInstance(json.loads(config_path.read_text(encoding="utf-8")), dict)
 
 
 # =============================================================================
@@ -156,10 +111,6 @@ class TestKBIndex(unittest.TestCase):
     """
     Tests for the KBIndex class (Knowledge Base indexing).
     """
-
-    def setUp(self):
-        if not APP_LOADED:
-            self.skipTest("app.py could not be imported")
 
     def test_norm_basic(self):
         """Test: _norm normalizes strings correctly."""
@@ -226,10 +177,6 @@ class TestUtilityFunctions(unittest.TestCase):
     """
     Tests for utility functions in app.py.
     """
-
-    def setUp(self):
-        if not APP_LOADED:
-            self.skipTest("app.py could not be imported")
 
     def test_parse_title_artist_dash(self):
         """Test: parse_title_artist splits on ' - '."""
@@ -298,9 +245,6 @@ class TestSpecialVersionDetection(unittest.TestCase):
     """
 
     def setUp(self):
-        if not APP_LOADED:
-            self.skipTest("app.py could not be imported")
-        
         # Save original and set test tags
         self.orig_tags = app_module.SPECIAL_TAGS
         app_module.SPECIAL_TAGS = {
@@ -310,8 +254,7 @@ class TestSpecialVersionDetection(unittest.TestCase):
         }
 
     def tearDown(self):
-        if APP_LOADED:
-            app_module.SPECIAL_TAGS = self.orig_tags
+        app_module.SPECIAL_TAGS = self.orig_tags
 
     def test_detect_nightcore(self):
         """Test: Detects 'nightcore' in title."""
@@ -348,10 +291,6 @@ class TestMemoryFunctions(unittest.TestCase):
     Tests for memory-related functions.
     """
 
-    def setUp(self):
-        if not APP_LOADED:
-            self.skipTest("app.py could not be imported")
-
     def test_apply_decay_disabled(self):
         """Test: apply_decay does nothing when disabled."""
         entry = {"contexts": {"gaming": {"score": 5.0, "seen": 3, "last_seen": 0}}}
@@ -369,7 +308,6 @@ class TestMemoryFunctions(unittest.TestCase):
 
     def test_update_memory_score_positive(self):
         """Test: _update_memory_score increases score for love/like."""
-        import time
         
         ment = {"contexts": {}}
         app_module._update_memory_score(ment, "gaming", "love")
@@ -402,10 +340,6 @@ class TestLRUCache(unittest.TestCase):
     """
     Tests for the LRUCacheTTL class.
     """
-
-    def setUp(self):
-        if not APP_LOADED:
-            self.skipTest("app.py could not be imported")
 
     def test_cache_set_get(self):
         """Test: Cache can set and get values."""
@@ -447,9 +381,6 @@ class TestAtomicWrite(unittest.TestCase):
     """
 
     def setUp(self):
-        if not APP_LOADED:
-            self.skipTest("app.py could not be imported")
-        
         self.test_dir = tempfile.mkdtemp()
 
     def tearDown(self):
@@ -493,12 +424,13 @@ class TestFastAPIEndpoints(unittest.TestCase):
     """
 
     def setUp(self):
-        if not APP_LOADED:
-            self.skipTest("app.py could not be imported")
-        if TestClient is None:
-            self.skipTest("FastAPI TestClient not available")
-        
         self.client = TestClient(app_module.app)
+        receiver = patch.object(app_module, "receiver", Receiver.from_contract(BASE_DIR, KEYS))
+        receiver.start()
+        self.addCleanup(receiver.stop)
+
+    def get(self, path: str, caller: str = V3):
+        return self.client.get(path, headers=signed(path, caller))
 
     def test_health_endpoint(self):
         """Test: GET /health returns 200 OK."""
@@ -511,7 +443,7 @@ class TestFastAPIEndpoints(unittest.TestCase):
 
     def test_get_finja_endpoint(self):
         """Test: GET /get/Finja returns valid structure."""
-        response = self.client.get("/get/Finja")
+        response = self.get("/get/Finja")
         
         self.assertEqual(response.status_code, 200)
         data = response.json()
@@ -522,7 +454,7 @@ class TestFastAPIEndpoints(unittest.TestCase):
 
     def test_get_finja_returns_json(self):
         """Test: GET /get/Finja returns JSON content type."""
-        response = self.client.get("/get/Finja")
+        response = self.get("/get/Finja")
 
         self.assertIn("application/json", response.headers.get("content-type", ""))
 
@@ -537,7 +469,7 @@ class TestFastAPIEndpoints(unittest.TestCase):
 
     def test_get_songs_endpoint(self):
         """Test: GET /get/songs returns valid structure."""
-        response = self.client.get("/get/songs")
+        response = self.get("/get/songs")
 
         self.assertEqual(response.status_code, 200)
         data = response.json()
@@ -549,7 +481,7 @@ class TestFastAPIEndpoints(unittest.TestCase):
 
     def test_get_songs_with_artist_filter(self):
         """Test: GET /get/songs?artist=... filters results."""
-        response = self.client.get("/get/songs?artist=nonexistent_artist_xyz")
+        response = self.get("/get/songs?artist=nonexistent_artist_xyz")
 
         self.assertEqual(response.status_code, 200)
         data = response.json()
@@ -557,7 +489,7 @@ class TestFastAPIEndpoints(unittest.TestCase):
 
     def test_get_songs_with_limit(self):
         """Test: GET /get/songs?limit=2 respects limit."""
-        response = self.client.get("/get/songs?limit=2")
+        response = self.get("/get/songs?limit=2")
 
         self.assertEqual(response.status_code, 200)
         data = response.json()
@@ -565,7 +497,7 @@ class TestFastAPIEndpoints(unittest.TestCase):
 
     def test_get_song_features_missing_params(self):
         """Test: GET /get/song_features without params returns 400."""
-        response = self.client.get("/get/song_features")
+        response = self.get("/get/song_features")
 
         self.assertEqual(response.status_code, 400)
         data = response.json()
@@ -573,11 +505,48 @@ class TestFastAPIEndpoints(unittest.TestCase):
 
     def test_get_song_features_not_found(self):
         """Test: GET /get/song_features for unknown song returns 404."""
-        response = self.client.get("/get/song_features?title=nonexistent_xyz&artist=nobody")
+        response = self.get("/get/song_features?title=nonexistent_xyz&artist=nobody")
 
         self.assertEqual(response.status_code, 404)
         data = response.json()
         self.assertIn("error", data)
+
+    def test_unsigned_requests_are_refused(self):
+        """Test: Nobody in the network can ask what is playing."""
+        for path in ("/get/Finja", "/get/songs", "/get/song_features?title=x", "/diagnostics/probe"):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 401)
+                self.assertEqual(set(response.json()), {"status", "code", "reason"})
+
+    def test_only_the_declared_caller_gets_songs(self):
+        """Test: Flare's key opens the probe, not the music."""
+        self.assertEqual(self.get("/get/Finja", "flare").status_code, 403)
+        self.assertEqual(self.get("/diagnostics/probe", V3).status_code, 403)
+
+    def test_a_signature_works_once(self):
+        """Test: A recorded request cannot be sent again."""
+        headers = signed("/get/Finja")
+        self.assertEqual(self.client.get("/get/Finja", headers=headers).status_code, 200)
+        self.assertEqual(self.client.get("/get/Finja", headers=headers).status_code, 409)
+
+    def test_undeclared_or_oversized_parameters_are_refused(self):
+        """Test: The query has to match the schema."""
+        for path in ("/get/songs?limit=-1", "/get/songs?limit=abc", "/get/songs?token=x",
+                     "/get/songs?artist=" + "a" * 301, "/get/song_features?title=a&title=b"):
+            with self.subTest(path=path[:40]):
+                self.assertIn(self.get(path).status_code, (400, 422))
+
+    def test_titles_with_umlauts_can_be_asked(self):
+        """Test: Percent-encoded text survives the signature check."""
+        response = self.get("/get/song_features?title=%C3%9Cber%20den%20Wolken&artist=Reinhard%20Mey")
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {"error": "Song not found in KB"})
+
+    def test_there_is_no_public_api_description(self):
+        """Test: /docs and /openapi.json are gone."""
+        for path in ("/docs", "/redoc", "/openapi.json"):
+            self.assertEqual(self.client.get(path).status_code, 404)
 
 
 # =============================================================================
@@ -588,10 +557,6 @@ class TestMatchSpecial(unittest.TestCase):
     """
     Tests for match_special function (special reaction rules).
     """
-
-    def setUp(self):
-        if not APP_LOADED:
-            self.skipTest("app.py could not be imported")
 
     def test_match_special_no_rules(self):
         """Test: Returns (None, None) when no rules match."""
@@ -612,10 +577,6 @@ class TestTickLoopHelpers(unittest.TestCase):
     """
     Tests for the refactored tick_loop helper functions.
     """
-
-    def setUp(self):
-        if not APP_LOADED:
-            self.skipTest("app.py could not be imported")
 
     @patch.object(app_module, 'write_reaction')
     @patch.object(app_module, 'write_genres')
@@ -670,11 +631,4 @@ class TestTickLoopHelpers(unittest.TestCase):
 # =============================================================================
 
 if __name__ == '__main__':
-    print("\n" + "=" * 70)
-    print("          Finja Music App - Unit & Integration Tests v1.0.1")
-    print("=" * 70)
-    print(f"📂 Working Directory: {os.getcwd()}")
-    print(f"📂 Base Directory: {BASE_DIR}")
-    print()
-    
-    unittest.main(verbosity=2)
+    unittest.main()

@@ -19,7 +19,8 @@
     "enabled": false,
     "endpoint": null,
     "endpoint_env": "ANALYTICS_ENDPOINT",
-    "auth_token_env": "ANALYTICS_TOKEN",
+    "auth_key_env": "ANALYTICS_KEY",
+    "ca_file_env": "ANALYTICS_CA_FILE",
     "timeout_ms": 750,
     "fail_silent": true,
     "queue": {
