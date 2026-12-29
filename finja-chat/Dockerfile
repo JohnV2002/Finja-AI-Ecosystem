@@ -1,7 +1,7 @@
 # Project: Finja Chat System
 # Module: container / Dockerfile
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 2.7.0
+# Version: 2.7.1
 # Description: One non-root image for the overlay pages, the song-request server and the VPet bridge.
 # New in v2.7.0: Dependencies come hash-checked from requirements.lock; no private volume any more.
 # New in v2.5.0: First container image (base image is a required digest-pinned build argument).

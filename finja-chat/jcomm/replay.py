@@ -6,7 +6,7 @@
   Project: Finja - Twitch Interactivity Suite
   Module:  jcomm / replay.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 2.7.0
+  Version: 2.7.1
   Description: Replay protection (rule C6): every (caller, nonce) pair is
                accepted once within the signature window.
 

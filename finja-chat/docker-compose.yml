@@ -1,8 +1,9 @@
 # Project: Finja Chat System
 # Module: container / docker-compose.yml
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 2.7.0
+# Version: 2.7.1
 # Description: Overlay pages (8088), VPet bridge (8091) and song-request server (8099) from one image.
+# New in v2.7.1: Healthchecks for the bridge and the overlay pages, not only for the song server.
 # New in v2.5.0: First compose file; ports bind to FINJA_CHAT_BIND (loopback unless the host's
 #   private LAN address is set), the song server reports to the Analytics Collector when enabled.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.
@@ -25,7 +26,7 @@ services:
       context: .
       args:
         BASE_IMAGE: ${FINJA_CHAT_PYTHON_BASE_IMAGE:?set a digest-pinned Python base image}
-    image: finja-chat:2.7.0
+    image: finja-chat:2.7.1
     container_name: finja-chat-songs
     command: ["python", "spotify_request_server_env.py"]
     environment:
@@ -43,7 +44,7 @@ services:
 
   bridge:
     <<: *hardening
-    image: finja-chat:2.7.0
+    image: finja-chat:2.7.1
     container_name: finja-chat-bridge
     command: ["python", "command_bridge.py"]
     environment:
@@ -53,10 +54,15 @@ services:
     ports:
       - "${FINJA_CHAT_BIND:-127.0.0.1}:8091:8091"
     mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8091/command', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
   static:
     <<: *hardening
-    image: finja-chat:2.7.0
+    image: finja-chat:2.7.1
     container_name: finja-chat-static
     command: ["python", "-m", "http.server", "8088", "--directory", "/srv/static", "--bind", "0.0.0.0"]
     depends_on:
@@ -64,4 +70,9 @@ services:
     ports:
       - "${FINJA_CHAT_BIND:-127.0.0.1}:8088:8088"
     mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8088/index_merged.html', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 

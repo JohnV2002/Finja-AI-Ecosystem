@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-chat / test_request_expiry.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 2.7.0
+Version: 2.7.1
 Description: Song requests, Twitch names and cooldowns are gone after 30 minutes at the latest.
 New in v2.7.0: First version (owner's decision of 2026-12-29).
 Copyright (c) 2026 J. Apps - Licensed under the MIT License.
