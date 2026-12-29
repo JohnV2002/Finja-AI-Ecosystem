@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-music-docker-spotify / test_openbao_login.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.5.0
+Version: 1.6.0
 Description: Settings and Spotify login in OpenBao, and linking an account: what is read, written,
     refused and never shown.
 New in 1.5.0: First version.

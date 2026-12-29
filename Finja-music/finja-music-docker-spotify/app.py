@@ -7,11 +7,19 @@
   Project: Finja - Twitch Interactivity Suite
   Module: finja-music-docker-spotify
   Author: J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.5.0
+  Version: 1.6.0
   Description: Core logic for Spotify integration, knowledge base
                lookups, and reaction generation.
 
-  ✨ New in 1.5.0:
+  ✨ New in 1.6.0:
+    • The songs of earlier versions are taken over into today's memory, once, from
+      memory.json and from import/*.json; the originals stay in old_songs.json
+    • What Finja loves stays: feelings no longer fade, and a dislike is remembered
+    • She has a feeling about every song she remembers, also outside the database
+    • Loved songs get one of her "like" texts instead of "..."
+    • A title only counts as known when the artist fits, too
+
+  📜 Changelog 1.5.0:
     • Settings and the Spotify login come from OpenBao, a renewed login is stored
       there at once (FINJA-542 when it cannot be reached); no .env file any more
     • Everything except / and /health only answers signed requests (jcomm)
@@ -66,6 +74,7 @@
 """
 import json
 import logging
+import math
 import os
 import re
 import secrets
@@ -92,6 +101,7 @@ from core.exceptions import (
     SpotifyReauthorizationRequiredError,
 )
 from core.openbao import MusicVault
+from core.song_memory import adopt, normalize, overall_score, same_artist
 from jcomm import Accepted, Receiver, Refusal, env_keys
 from listening_stats import average_listen_seconds
 
@@ -131,7 +141,7 @@ def _report_analytics_problem(problem: dict) -> None:
     log(f"{error.code} {error} context={error.context}")
 
 
-_analytics_config, _analytics_problem = AnalyticsConfig.from_environment(SCRIPT_DIR, settings, version="1.5.0")
+_analytics_config, _analytics_problem = AnalyticsConfig.from_environment(SCRIPT_DIR, settings, version="1.6.0")
 analytics = AnalyticsSender(_analytics_config, root=SCRIPT_DIR, on_failure=_report_analytics_problem)
 _last_reported: Dict[str, float] = {}
 
@@ -248,13 +258,7 @@ class KBIndex:
     @staticmethod
     def _norm(s: str) -> str:
         """Normalizes strings for comparison (lowercase, remove parens, etc.)."""
-        s = s.lower().strip()
-        s = re.sub(r"[\(\[][^()\[\]]*[\)\]]","",s)  # NOSONAR
-        s = s.replace("&","and")
-        s = re.sub(r"\bfeat\.?\b|\bfeaturing\b","",s)
-        s = re.sub(RE_NON_ALPHANUMERIC, " ", s)
-        s = re.sub(RE_MULTI_SPACE," ",s)
-        return s.strip()
+        return normalize(s)
 
     @staticmethod
     def _parse_notes(e: dict) -> dict:
@@ -339,22 +343,26 @@ def apply_decay(entry: dict):
         ls = ctxd.get("last_seen", 0)
         if not ls: continue
         days = (now - ls)/(24*3600)
-        factor = 0.5 ** (days/hl)
-        ctxd["score"] = max(ctxd.get("score",0.0)*factor, floor)
+        score = ctxd.get("score", 0.0)
+        faded = abs(score) * 0.5 ** (days/hl)
+        # Towards zero from both sides: a dislike fades like a love and is not wiped at once.
+        ctxd["score"] = math.copysign(max(faded, min(floor, abs(score))), score)
 
 def _resolve_cross_context_tail(contexts: dict, current_ctx: str, tier: str, t: dict, v: dict) -> str:
     """Helper to resolve cross-context tail logic (reduces complexity of memory_tail)."""
     sorted_ctx = sorted(contexts.items(), key=lambda kv: kv[1].get("score", -999), reverse=True)
     best_ctx, best_data = sorted_ctx[0]
     margin = t.get("confidence_margin", 0.75)
-    current_score = contexts.get(current_ctx, {}).get("score", -999)
+    current = contexts.get(current_ctx)
+    # In a mood she never heard it in, the song is not worse than elsewhere: she starts at her overall feeling.
+    current_score = current.get("score", -999) if current else overall_score({"contexts": contexts})
 
     if best_ctx != current_ctx and best_data.get("score", 0.0) > current_score + margin:
-        pool = v.get("better_other", {}).get(tier, [])
+        pool = for_tier(v.get("better_other", {}), tier)
         if pool:
             return " " + secrets.choice(pool).replace("{best}", best_ctx)
     elif best_ctx == current_ctx:
-        pool = v.get("fits_here", {}).get(tier, [])
+        pool = for_tier(v.get("fits_here", {}), tier)
         if pool:
             return " " + secrets.choice(pool).replace("{here}", current_ctx)
     return ""
@@ -371,7 +379,7 @@ def memory_tail(entry, current_ctx, tier) -> str:
     
     # Check for repeat reaction
     if seen_here > 1 and seen_total >= t.get("min_seen_for_repeat",2):
-        pool = v.get("repeat", {}).get(tier, [])
+        pool = for_tier(v.get("repeat", {}), tier)
         if pool:
             return " " + secrets.choice(pool)
     
@@ -393,12 +401,20 @@ def tier_from_score(s: float) -> str:
     if s >  THRESH.get("hate",-9): return "dislike"
     return "hate"
 
+# Where there are no texts of their own, loving uses the "like" texts and hating the "dislike" ones.
+MILDER = {"love": "like", "hate": "dislike"}
+
+
+def for_tier(texts: dict, tier: str):
+    return texts.get(tier) or texts.get(MILDER.get(tier, tier))
+
+
 def reaction_from_tier(tier: str) -> str:
     """Selects a random reaction string for a given tier."""
-    sets = REACTIONS.get("sets", {}).get(tier, [])
+    sets = for_tier(REACTIONS.get("sets", {}), tier)
     if sets:
         return secrets.choice(sets)
-    return REACTIONS.get("fallback", {}).get(tier, "...")
+    return for_tier(REACTIONS.get("fallback", {}), tier) or "..."
 
 ARTIST_PREFS = REACTIONS.get("artist_preferences", {})  # score_bias + optional flip map per tier
 
@@ -501,13 +517,53 @@ def find_kb_entry(title:str, artist_csv:str) -> Optional[dict]:
     if (t,a) in KB.index["by_title_artist"]: return KB.index["by_title_artist"][(t,a)]
     
     cands = KB.index["by_title"].get(t, [])
-    if len(cands)==1: return cands[0]
-    if len(cands)>1:
-        first = cands[0]
-        notes = KB._parse_notes(first)
+    fitting = [e for e in cands if not a or same_artist(artist_csv, e.get("artist", ""))]
+    if fitting and (a or len(fitting) == 1):
+        return fitting[0]
+    if cands:
+        notes = KB._parse_notes(cands[0])
         if notes.get("allow_title_only", False) and len(cands)<=notes.get("max_ambiguous_candidates",1):
-            return first
+            return cands[0]
     return None
+
+def memory_key(title: str, artists: str, kb_entry: Optional[dict] = None) -> str:
+    song = kb_entry or {"title": title, "artist": artists}
+    return f"{KB._norm(song.get('title', ''))} - {KB._norm(song.get('artist', ''))}"
+
+# --- Songs of earlier versions ---
+IMPORT_DIR = SCRIPT_DIR / "import"
+
+def identify_song(title: str, artist: str) -> Optional[Tuple[str, str, str]]:
+    """Key, title and artist under which the service looks a song up; None when it is no song."""
+    if not KB._norm(title) or not KB._norm(artist):
+        return None
+    entry = find_kb_entry(title, artist) or find_kb_entry(artist, title)  # some were stored the wrong way round
+    if entry:
+        title, artist = entry.get("title", ""), entry.get("artist", "")
+    return memory_key(title, artist), title, artist
+
+def adopt_old_songs() -> None:
+    """Take songs over that earlier versions remembered, once; nothing old is ever thrown away."""
+    archive_path = MEM_PATH.with_name("old_songs.json")
+    backup_path = MEM_PATH.with_name("memory.before-1.6.0.json")
+    memory = load_mem()
+    if memory is None:
+        return
+    try:
+        archive = json.loads(archive_path.read_text(encoding="utf-8")) if archive_path.exists() else {}
+        imports = [json.loads(path.read_text(encoding="utf-8")) for path in sorted(IMPORT_DIR.glob("*.json"))]
+        merged, archive, counts = adopt(memory, imports, archive, identify_song)
+        if not any(counts.values()):
+            return
+        if not backup_path.exists() and MEM_PATH.exists():
+            backup_path.write_bytes(MEM_PATH.read_bytes())
+        write_json(archive_path, archive)
+        save_mem(merged)
+    except (OSError, ValueError) as exc:
+        report_failure(MusicDockerLoopError("Songs of an earlier version could not be taken over", cause=exc))
+        return
+    log(f"[memory] took over {counts['adopted']} old entries, {counts['new']} songs are new here, "
+        f"{counts['no song']} were no songs; {len(merged)} songs remembered now")
 
 # --- Spotify client (settings and login from OpenBao) ---
 SPOTIFY_CLIENT_ID     = settings.get("SPOTIFY_CLIENT_ID", "")
@@ -685,8 +741,8 @@ def _handle_unknown_policy(rx_cfg: dict, special_version: Optional[str], config:
 
 def _calculate_dynamic_tier(ctx: str, ment: dict, profile: dict, kb_entry: Optional[dict], artists: str) -> str:
     """Helper: Calculates the score and determines the tier (Love, Like, etc.)."""
-    ctx_data = ment.get("contexts", {}).get(ctx, {})
-    base = ctx_data.get("score", 0.0)
+    ctx_data = ment.get("contexts", {}).get(ctx)
+    base = ctx_data.get("score", 0.0) if ctx_data else overall_score(ment)
 
     all_artists = [a.strip() for a in artists.split(",") if a.strip()]
     
@@ -779,7 +835,7 @@ def _construct_genres_string(kb_entry: Optional[dict], special_version: Optional
 def _update_memory_score(ment: dict, ctx: str, tier: str):
     """Helper: Updates the memory score for a song based on the reaction tier."""
     now = time.time()
-    c = ment.setdefault("contexts", {}).setdefault(ctx, {"seen": 0, "score": 0.0, "last_seen": 0})
+    c = ment.setdefault("contexts", {}).setdefault(ctx, {"seen": 0, "score": overall_score(ment), "last_seen": 0})
     c["seen"] += 1
     c["last_seen"] = now - now % 86400  # the day is enough for the decay; the time would only be a listening log
 
@@ -805,8 +861,12 @@ def compute_reaction(title:str, artists:str) -> Tuple[str,str]:
     special_version = detect_special_version_tags(title)
     kb_entry = find_kb_entry(title, artists)
 
-    # Case A: Unknown policy (no KB entry and no forced special rule)
-    if not kb_entry and not forced_bucket:
+    mem = load_mem()
+    known = mem or {}
+    ekey = memory_key(title, artists, kb_entry)
+
+    # Case A: Unknown policy (neither in the KB nor in her memory and no forced special rule)
+    if not kb_entry and not forced_bucket and ekey not in known:
         rx_cfg = read_json(RX_PATH, {})
         reaction, genres = _handle_unknown_policy(rx_cfg, special_version, cfg)
         
@@ -819,10 +879,6 @@ def compute_reaction(title:str, artists:str) -> Tuple[str,str]:
         return reaction, genres
 
     # Case B: Known Song or Forced Bucket
-    # Load Memory
-    mem = load_mem()
-    known = mem or {}
-    ekey = f"{KB._norm(kb_entry.get('title',''))} - {KB._norm(kb_entry.get('artist',''))}" if kb_entry else f"{KB._norm(title)} - {KB._norm(artists)}"
     ment = known.get(ekey, {"contexts":{}})
     apply_decay(ment)
 
@@ -1133,6 +1189,8 @@ def get_song_features(call: SignedCall):
         "acousticness": entry.get("acousticness"),
     })
 
+
+adopt_old_songs()
 
 # --- Background worker ---
 t = threading.Thread(target=tick_loop, daemon=True)

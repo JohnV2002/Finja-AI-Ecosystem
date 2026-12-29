@@ -12,7 +12,7 @@
     "customer_data": false,
     "stores": [
       {
-        "name": "Finja's own song knowledge (Memory/memory.json, SongsDB): songs, scores and the day she last heard them, nothing about a person",
+        "name": "Finja's own song knowledge (Memory/memory.json, Memory/old_songs.json, SongsDB): songs, scores and the day she last heard them (old_songs.json: the originals with the time), nothing about a person",
         "kind": "json",
         "medium": "disk",
         "protection": "none_needed",

@@ -1,12 +1,17 @@
-# 🎵 Finja Music System (Docker) v1.5.0
+# 🎵 Finja Music System (Docker) v1.6.0
 *Intelligent Spotify tracking, reaction generation & knowledge base for streamers. 💙*
 
-[![Version](https://img.shields.io/badge/version-1.5.0-blue.svg)](https://github.com/JohnV2002/finja-music-docker-spotify)
+[![Version](https://img.shields.io/badge/version-1.6.0-blue.svg)](https://github.com/JohnV2002/finja-music-docker-spotify)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](../../LICENSE)
 [![Python](https://img.shields.io/badge/python-3.14-yellow.svg)](https://www.python.org/)
 [![Docker](https://img.shields.io/badge/docker-ready-blue.svg)](https://www.docker.com/)
 
-> **✨ New in v1.5.0:**
+> **✨ New in v1.6.0:**
+> - **Finja's old songs are back:** the memory of earlier versions is taken over into today's format, once and completely. Put further `memory.json` files into `import/` to add theirs. The originals stay in `Memory/old_songs.json`.
+> - **Feelings stay:** what she loves no longer fades (`memory.decay` in `config_min.json` switches it back on), dislikes are remembered, and she has a feeling about every song she remembers, also outside the database.
+> - **Fixes:** loved songs get one of her "like" texts instead of `...`; a song counts as known only when the artist fits, too.
+>
+> **Changelog v1.5.0:**
 > - **OpenBao instead of `.env`:** settings and the Spotify login live in OpenBao; when Spotify renews the login, the new one is stored there at once. `authorize_spotify.py` links an account, everybody uses their own.
 > - **Signed access:** only declared services may ask what is playing (`communication_contract.json`); the port listens on loopback.
 > - **Finja's song memory is safe:** an unreadable `memory.json` is reported and never overwritten. It keeps songs, scores and the day, nothing about a person; songs no longer appear in the log.
@@ -91,7 +96,7 @@ The brain of the operation. It handles the entire loop:
 - **Monitoring:** Polls Spotify API (every ~5s) to detect changes.
 - **Identification:** Matches songs against the local Knowledge Base (`SongsDB`).
 - **Reaction:** Calculates a "Tier" (Love/Like/Neutral/Dislike) based on scoring.
-- **Memory:** Updates `Memory/memory.json` to track how often a song was heard.
+- **Memory:** `Memory/memory.json` holds every song she remembers, per mood how often she heard it, what she feels (-10 to +10) and the last day.
 
 ### Knowledge Base (`SongsDB`)
 
@@ -234,13 +239,16 @@ finja-music-docker-spotify/
 ├── requirements.lock       # Hash-checked versions for the image
 ├── test_music_app.py       # Unit & Integration tests
 ├── test_openbao_login.py   # OpenBao and account linking tests
+├── test_song_memory.py     # Song memory tests
+├── import/                 # memory.json files of earlier versions to take over
 ├── jank_scraper.js         # Spicetify BPM/Key scraper extension
 ├── merge_bpm.py            # Migration tool: merge scraped BPM data into KB
 ├── .env.example            # Host settings for compose, no secrets
 ├── .gitignore
 ├── .dockerignore
 ├── Memory/                 # Data folder
-│   ├── memory.json         # Long-term history
+│   ├── memory.json         # Every song she remembers
+│   ├── old_songs.json      # Songs of earlier versions as they were
 │   ├── reactions.json      # Config for text output
 │   └── contexts.json       # Config for scoring context
 └── SongsDB/                # Knowledge Base

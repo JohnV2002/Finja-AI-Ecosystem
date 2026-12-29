@@ -2,10 +2,13 @@
 #  Project: Finja Musik Docker Spotify - Docker Compose
 #  Module: finja-music-docker-spotify
 #  Author: J. Apps (JohnV2002 / Sodakiller1)
-#  Version: 1.5.0
+#  Version: 1.6.0
 #  Description: Docker Compose configuration for the Music API service.
 #
-#  ✨ New in 1.5.0:
+#  ✨ New in 1.6.0:
+#    • import/ for the song memory of earlier versions
+#
+#  📜 Changelog 1.5.0:
 #    • No env file: settings and the Spotify login come from OpenBao
 #      (mount address, ca.crt, role_id, secret_id to FINJA_MUSIC_BAO_DIR)
 #    • Read-only root filesystem, no shared Flare network, no cache folder
@@ -30,7 +33,7 @@
 services:
   finja-musik-api:
     build: .
-    image: finja-musik-api:1.5.0
+    image: finja-musik-api:1.6.0
     container_name: finja-musik-api
     # Requests are signed, but only TLS may carry them to another machine: keep the port on loopback.
     ports:
@@ -40,6 +43,8 @@ services:
       - ./Memory:/app/Memory
       - ./SongsDB:/app/SongsDB
       - ./config_min.json:/app/config_min.json:ro
+      # memory.json files of earlier versions; their songs are taken over once at the next start
+      - ./import:/app/import:ro
     user: "${UID:-1000}:${GID:-1000}"
     read_only: true
     tmpfs:
