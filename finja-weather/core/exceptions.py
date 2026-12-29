@@ -2,8 +2,9 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-weather / core / exceptions.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.2.0
+Version: 1.3.0
 Description: Structured FINJA errors of the weather service (module finja-weather).
+New in v1.3.0: FINJA-543 (settings in OpenBao not reachable).
 New in v1.1.0: First version: FINJA-108 not configured, FINJA-535 provider failure (logged only),
     FINJA-536 unexpected request, FINJA-537 diagnostics probe, shared FINJA-512.
 Copyright (c) 2026 J. Apps. Licensed under the MIT License.
@@ -100,3 +101,12 @@ class AnalyticsDeliveryError(AppError):
 
     def __init__(self, message: str = "Analytics events could not be delivered.", **kw):
         super().__init__(message, module=kw.pop("module", "finja-weather"), **kw)
+
+
+# --- FINJA-543 [tool] owner=finja-weather module=finja-weather ---
+# Ledger-reserved: do not reuse this number under prefix FINJA
+class WeatherSettingsError(AppError):
+    code_num = 543
+
+    def __init__(self, message: str = 'The weather settings could not be read from OpenBao.', **kw):
+        super().__init__(message, module=kw.pop('module', 'finja-weather'), **kw)

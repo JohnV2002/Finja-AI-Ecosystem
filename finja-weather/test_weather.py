@@ -6,7 +6,7 @@
   Project: Finja - Twitch Interactivity Suite
   Module:  finja-weather / test_weather
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.2.0
+  Version: 1.3.0
 
 ----------------------------------------------------------------------
 
@@ -20,41 +20,44 @@
 ----------------------------------------------------------------------
  Description:
 ----------------------------------------------------------------------
-  Smoke test for the Finja Weather API.
+  Smoke test for a running Finja Weather API, not a pytest suite.
 
   Usage:
-      python test_weather.py [base_url] [bearer_token]
-  Defaults: http://localhost:8095 and BEARER_TOKEN from the environment/.env.
+      python test_weather.py [base_url]
+  Default: http://localhost:8095. The key of the calling service comes from the
+  environment variable JCOMM_KEY_FINJA_NERVEN_ZENTRALE_V3.
+
+ New in v1.3.0: signed requests.
 ======================================================================
 """
 
-import os
+import json
 import sys
 
 import requests
-from dotenv import load_dotenv
 
-load_dotenv()
+from jcomm import env_keys, sign_request
 
-BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8095").rstrip("/")
-TOKEN = sys.argv[2] if len(sys.argv) > 2 else os.getenv("BEARER_TOKEN", "")
-HEADERS = {"Authorization": f"Bearer {TOKEN}"} if TOKEN else {}
+CALLER = "finja-nerven-zentrale-v3"
+# Leipzig, DE as a sample place.
+PLACE = {"latitude": 51.34, "longitude": 12.37}
 
-# Leipzig, DE as a sample coordinate.
-LAT, LON = 51.3397, 12.3731
+
+def ask(base: str, method: str, path: str, body: dict | None = None) -> requests.Response:
+    data = json.dumps(body).encode() if body else b""
+    headers = sign_request(method, path, data, key_id=CALLER, key=env_keys()[CALLER])
+    return requests.request(method, base + path, data=data, headers=headers, timeout=20)
 
 
 def main() -> None:
-    """Run health, current and forecast smoke checks."""
-    print("health  :", requests.get(f"{BASE}/health", timeout=8).json())
-
-    cur = requests.post(f"{BASE}/current", json={"latitude": LAT, "longitude": LON}, headers=HEADERS, timeout=12)
-    print("current :", cur.status_code, cur.json())
-
-    fc = requests.post(f"{BASE}/forecast", json={"latitude": LAT, "longitude": LON, "days": 3}, headers=HEADERS, timeout=12)
-    print("forecast:", fc.status_code, "days =", len(fc.json().get("days", [])))
-
-    print("stats   :", requests.get(f"{BASE}/stats", timeout=8).json())
+    """Run health, current, forecast and statistics once."""
+    base = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8095").rstrip("/")
+    print("health  :", requests.get(f"{base}/health", timeout=8).json())
+    current = ask(base, "POST", "/current", PLACE)
+    print("current :", current.status_code, current.json())
+    forecast = ask(base, "POST", "/forecast", {**PLACE, "days": 3})
+    print("forecast:", forecast.status_code, "days =", len(forecast.json().get("days", [])))
+    print("stats   :", ask(base, "GET", "/stats").json())
 
 
 if __name__ == "__main__":

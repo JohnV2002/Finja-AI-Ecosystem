@@ -5,7 +5,11 @@
 #   Project: Finja - Twitch Interactivity Suite
 #   Module:  finja-weather
 #   Author:  J. Apps (JohnV2002 / Sodakiller1)
-#   Version: 1.2.0
+#   Version: 1.3.0
+#
+#   New in v1.3.0: healthcheck, hardening, loopback port; settings come from
+#   OpenBao (mount address, ca.crt, role_id and secret_id to
+#   FINJA_WEATHER_BAO_DIR), no env file and no shared network any more.
 #
 #   New in v1.1.0: settings from ./private/.env (real keys never in the
 #   repository); joins the private Flare/Analytics network.
@@ -18,27 +22,30 @@
 # ----------------------------------------------------------------------
 #
 #   Stateless weather microservice.
-#   Port 8095 -> container 80.
+#   Port 8095, on loopback: requests are signed, but only TLS may carry
+#   them to another machine.
 #
 # ======================================================================
 
 services:
   weather:
     build: .
+    image: finja-weather:1.3.0
     container_name: finja_weather
     ports:
-      - "8095:80"
+      - "127.0.0.1:8095:8095"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 192m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8095/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     restart: unless-stopped
-    env_file:
-      - ./private/.env
-    networks:
-      - default
-      - flare-finja-private
-    environment:
-      - LOG_LEVEL=${LOG_LEVEL:-INFO}
-      - WEATHER_PROVIDER=${WEATHER_PROVIDER:-open-meteo}
-
-networks:
-  # Shared with the Analytics Collector and Flare (create once: docker network create flare-finja-private).
-  flare-finja-private:
-    external: true
