@@ -6,7 +6,7 @@
 
   Project: Finja - Twitch Interactivity Suite
   Author: J. Apps (JohnV2002 / Sodakiller1)
-  Version: 2.6.0
+  Version: 2.7.0
   Description: Unit tests for command bridge server.
 
   ✨ New in 2.4.1:
@@ -399,6 +399,35 @@ class TestCommandBridge:
 # ==============================================================================
 # Test Runner
 # ==============================================================================
+
+
+class TestAllowedOrigins:
+    """In Docker only the panel's own address may send commands."""
+
+    @pytest.fixture
+    def panel_only(self, monkeypatch):
+        import importlib
+
+        import command_bridge
+        monkeypatch.setenv("FINJA_CHAT_ALLOWED_ORIGINS", "http://panel.test:8088, http://127.0.0.1:8088")
+        yield importlib.reload(command_bridge).app.test_client()
+        monkeypatch.undo()
+        importlib.reload(command_bridge)
+
+    @pytest.mark.parametrize("origin", ["http://panel.test:8088", "http://127.0.0.1:8088"])
+    def test_the_panel_is_allowed(self, panel_only, origin) -> None:
+        answer = panel_only.options("/command", headers={"Origin": origin, "Access-Control-Request-Method": "POST"})
+        assert answer.headers.get("Access-Control-Allow-Origin") == origin
+
+    @pytest.mark.parametrize("origin", ["https://evil.test", "null", "http://panel.test"])
+    def test_other_pages_are_not(self, panel_only, origin) -> None:
+        answer = panel_only.options("/command", headers={"Origin": origin, "Access-Control-Request-Method": "POST"})
+        assert "Access-Control-Allow-Origin" not in answer.headers
+
+    def test_a_page_cannot_get_around_the_question_with_plain_text(self, panel_only) -> None:
+        answer = panel_only.post("/command", data='{"command": "drink"}', content_type="text/plain")
+        assert answer.status_code == 415
+
 
 if __name__ == '__main__':
     """

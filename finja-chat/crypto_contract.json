@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "profile": "pq-hybrid-2026",
+  "project": {
+    "id": "finja-chat",
+    "languages": [
+      "python",
+      "javascript"
+    ]
+  },
+  "data": {
+    "customer_data": true,
+    "stores": [
+      {
+        "name": "Pending song requests, Twitch names and cooldowns (volatile Python dictionaries)",
+        "kind": "json",
+        "medium": "ram",
+        "protection": "none_needed",
+        "lifecycle": {
+          "retention_days": null,
+          "retention_minutes": 30,
+          "until": "",
+          "erasure": "automatic_expiry",
+          "backup_days": 0
+        }
+      }
+    ],
+    "operator_secrets": {
+      "spotify": "OpenBao KV v2, dedicated token record. No application backups."
+    }
+  },
+  "keys": {
+    "provider": "openbao",
+    "kek_env_prefix": "JCRYPTO_KEK_",
+    "rotation_days": 90
+  },
+  "secrets": {
+    "source": "openbao",
+    "env_files": []
+  },
+  "exceptions": [],
+  "scan_exclude": []
+}

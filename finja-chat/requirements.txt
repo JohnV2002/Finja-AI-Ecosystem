@@ -1,7 +1,7 @@
 # Project: Finja - Twitch Interactivity Suite
 # Module: finja-chat / requirements.txt
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 2.6.0
+# Version: 2.7.0
 # Description: Python bridge and Spotify request dependencies.
 # New in v2.4.1: Memory-only OAuth storage needs no additional dependency.
 # Copyright (c) 2026 J. Apps — Licensed under the MIT License.
@@ -14,4 +14,4 @@ fastapi>=0.168.3
 uvicorn[standard]>=0.58.0
 pydantic>=2.14.4
 spotipy>=2.26.0
-python-dotenv>=1.2.4
+requests>=2.34.2

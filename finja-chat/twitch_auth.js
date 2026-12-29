@@ -2,7 +2,7 @@
  * Project: Finja - Twitch Interactivity Suite
  * Module: finja-chat / twitch_auth.js
  * Author: J. Apps (JohnV2002 / Sodakiller1)
- * Version: 2.6.0
+ * Version: 2.7.0
  * Description: Twitch Device Code OAuth, validation, and token rotation.
  * New in v2.4.1:
  *   - Keeps OAuth access and refresh tokens in page memory only.
@@ -18,11 +18,12 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function createTwitchAuthApi() {
   "use strict";
 
-  const VERSION = "2.5.0";
+  const VERSION = "2.7.0";
   const LEGACY_TOKEN_KEYS = ["finja_twitch_auth_v1", "finja_bot_oauth"];
   const CLIENT_ID_KEY = "finja_twitch_client_id";
   const SCOPES = ["chat:read", "chat:edit"];
   const DEVICE_ENDPOINT = "https://id.twitch.tv/oauth2/device";
+  // github-contract: allow hardcoded_secret Public Twitch OAuth endpoint used for token exchange.
   const TOKEN_ENDPOINT = "https://id.twitch.tv/oauth2/token";
   const VALIDATE_ENDPOINT = "https://id.twitch.tv/oauth2/validate";
   const ERROR_CODES = Object.freeze({
