@@ -1,137 +1,78 @@
 # ======================================================================
-#          Finja Web Crawler - Docker Compose
+#          Finja Web Crawler – Docker Compose
 # ======================================================================
 #
 #   Project: Finja - Twitch Interactivity Suite
-#   Module: finja-web-crawler
-#   Author: J. Apps (JohnV2002 / Sodakiller1)
-#   Version: 2.2.0
+#   Module:  finja-web-crawler
+#   Author:  J. Apps (JohnV2002 / Sodakiller1)
+#   Version: 3.0.0
 #
-#   New in v2.2.0: settings from ./private/.env (real token never in the
-#   repository); proxy, spawner and orchestrator also join the private
-#   Flare/Analytics network (analytics-collector).
+#   Two containers: Tor, and the search service that asks through it.
 #
-# ----------------------------------------------------------------------
+#   New in v3.0.0: no container has access to Docker any more, Tor's port
+#   is no longer published, both are read-only and watched by a healthcheck.
+#   Settings come from OpenBao (readme.md).
 #
-#   Copyright (c) 2026 J. Apps
-#   Licensed under the Apache License 2.0
-#
+#   Copyright (c) 2026 J. Apps – Licensed under the MIT License.
 # ======================================================================
-
-networks:
-  default:
-    name: finja-web-crawler-net
-  # Shared with the Analytics Collector and Flare (create once: docker network create flare-finja-private).
-  flare-finja-private:
-    external: true
 
 services:
   tor:
     build:
       context: .
       dockerfile: Dockerfile.tor
-    image: finja-web-crawler-tor:local
-    container_name: tor
-    ports:
-      - "9050:9050"
-    restart: unless-stopped
-
-  search-proxy:
-    build: .
-    container_name: duckduckgo_proxy
-    ports:
-      - "8080:80"
-    depends_on:
-      - tor
-    restart: unless-stopped
-    env_file:
-      - ./private/.env
+    image: finja-web-crawler-tor:3.0.0
+    container_name: finja-web-crawler-tor
     networks:
-      - default
-      - flare-finja-private
-    environment:
-      - LOG_LEVEL=${LOG_LEVEL:-INFO}
-
-  # Static crawl workers are kept as an emergency fallback. Normal mode uses
-  # crawl-spawner below, which starts one short-lived baby worker per crawl.
-  crawl-worker:
-    profiles: ["static-workers"]
-    build:
-      context: .
-      dockerfile: Dockerfile.crawl-worker
-    image: finja-crawl-worker:local
-    scale: ${CRAWL_WORKER_REPLICAS:-4}
-    depends_on:
       - tor
-    restart: "no"
+    volumes:
+      - tor-data:/var/lib/tor
     read_only: true
     tmpfs:
-      - /tmp:size=64m,noexec,nosuid,nodev
+      - /tmp:rw,noexec,nosuid,nodev,size=8m
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
-    pids_limit: 128
+    pids_limit: 32
     mem_limit: 256m
-    cpus: 0.50
-    environment:
-      - LOG_LEVEL=${LOG_LEVEL:-INFO}
-      - FETCH_PROXY=socks5h://tor:9050
-      - CRAWL_TIMEOUT_SEC=${CRAWL_TIMEOUT_SEC:-12}
-      - CRAWL_MAX_RESPONSE_BYTES=${CRAWL_MAX_RESPONSE_BYTES:-2097152}
-      - CRAWL_MAX_REDIRECTS=${CRAWL_MAX_REDIRECTS:-3}
-      - CRAWL_MAX_CONCURRENT=${CRAWL_MAX_CONCURRENT:-1}
+    healthcheck:
+      test: ["CMD-SHELL", "grep -q 'Bootstrapped 100%' /tmp/tor.log && nc -z 127.0.0.1 9050"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+    restart: unless-stopped
 
-  crawl-spawner:
-    build:
-      context: .
-      dockerfile: Dockerfile.crawl-spawner
-    image: finja-crawl-spawner:local
-    container_name: finja_crawl_spawner
+  web-crawler:
+    build: .
+    image: finja-web-crawler:3.0.0
+    container_name: finja-web-crawler
     depends_on:
       - tor
-    restart: unless-stopped
-    env_file:
-      - ./private/.env
     networks:
       - default
-      - flare-finja-private
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-    environment:
-      - LOG_LEVEL=${LOG_LEVEL:-INFO}
-      - CRAWL_WORKER_IMAGE=${CRAWL_WORKER_IMAGE:-finja-crawl-spawner:local}
-      - CRAWL_SPAWN_NETWORK=${CRAWL_SPAWN_NETWORK:-finja-web-crawler-net}
-      - CRAWL_SPAWN_MAX_PARALLEL=${CRAWL_SPAWN_MAX_PARALLEL:-4}
-      - CRAWL_SPAWN_START_TIMEOUT_SEC=${CRAWL_SPAWN_START_TIMEOUT_SEC:-8}
-      - CRAWL_SPAWN_TOTAL_TIMEOUT_SEC=${CRAWL_SPAWN_TOTAL_TIMEOUT_SEC:-24}
-      - FETCH_PROXY=socks5h://tor:9050
-      - CRAWL_TIMEOUT_SEC=${CRAWL_TIMEOUT_SEC:-12}
-      - CRAWL_MAX_RESPONSE_BYTES=${CRAWL_MAX_RESPONSE_BYTES:-2097152}
-      - CRAWL_MAX_REDIRECTS=${CRAWL_MAX_REDIRECTS:-3}
-
-  research-orchestrator:
-    build:
-      context: .
-      dockerfile: Dockerfile.research
-    container_name: finja_research_orchestrator
+      - tor
     ports:
-      - "8090:80"
-    depends_on:
-      - search-proxy
-      - crawl-spawner
+      - "127.0.0.1:8090:8090"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 96
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     restart: unless-stopped
-    env_file:
-      - ./private/.env
-    networks:
-      - default
-      - flare-finja-private
-    environment:
-      - LOG_LEVEL=${LOG_LEVEL:-INFO}
-      - SEARCH_API_URL=http://search-proxy/search
-      - CRAWL_WORKER_URL=${CRAWL_WORKER_URL:-http://crawl-spawner}
-      - RESEARCH_REQUEST_TIMEOUT_SEC=${RESEARCH_REQUEST_TIMEOUT_SEC:-20}
-      - RESEARCH_MAX_SEARCH_RESULTS=${RESEARCH_MAX_SEARCH_RESULTS:-8}
-      - RESEARCH_MAX_SOURCES=${RESEARCH_MAX_SOURCES:-3}
-      - RESEARCH_MAX_PARALLEL_CRAWLS=${RESEARCH_MAX_PARALLEL_CRAWLS:-4}
-      - RESEARCH_MAX_CONTEXT_CHARS=${RESEARCH_MAX_CONTEXT_CHARS:-12000}
+
+networks:
+  tor:
+
+volumes:
+  tor-data:

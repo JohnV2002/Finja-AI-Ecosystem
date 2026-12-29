@@ -1,22 +1,28 @@
 # Project: Finja - Twitch Interactivity Suite
 # Module: finja-web-crawler / .dockerignore
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 2.2.0
-# Description: Keeps secrets, tests and tooling out of the build context.
-# New in v2.2.0: First version (analytics_contract.json stays in: the sender reads it).
-# Copyright (c) 2026 J. Apps - Licensed under the Apache License 2.0.
-
-.git
-private/
+# Version: 3.0.0
+# Description: Keeps secrets, tests and tooling out of the build context. The Dockerfile copies
+#   only the files it names; this is the second line of defence.
+# New in v3.0.0: contracts/communication goes in, the service checks requests against it.
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
 .env
-.env.*
-__pycache__
-*.pyc
-.pytest_cache/
+private/
 tests/
 test_*.py
 pytest.ini
-contracts/
+contracts/*
+!contracts/communication
 .error_contract/
 .github_contract/
-readme.md
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+.git/
+.gitignore
+*.md
+.coverage
+coverage.xml
+htmlcov/

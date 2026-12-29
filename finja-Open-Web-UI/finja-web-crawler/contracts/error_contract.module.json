@@ -6,13 +6,13 @@
   "legend": "../../error_contract.json",
   "implementations": [
     {
-      "code": "FINJA-531",
-      "name": "SearchBackendError",
+      "code": "FINJA-512",
+      "name": "AnalyticsDeliveryError",
       "source": "core/exceptions.py"
     },
     {
-      "code": "FINJA-532",
-      "name": "CrawlSpawnError",
+      "code": "FINJA-531",
+      "name": "SearchBackendError",
       "source": "core/exceptions.py"
     },
     {
@@ -26,8 +26,8 @@
       "source": "core/exceptions.py"
     },
     {
-      "code": "FINJA-512",
-      "name": "AnalyticsDeliveryError",
+      "code": "FINJA-544",
+      "name": "CrawlerSettingsError",
       "source": "core/exceptions.py"
     }
   ]

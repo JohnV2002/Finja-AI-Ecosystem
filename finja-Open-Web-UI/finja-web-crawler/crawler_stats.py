@@ -2,12 +2,12 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-web-crawler / crawler_stats.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 2.2.0
+Version: 3.0.0
 Description: Small research statistics behind the owner-only diagnostics probe.
 New in v2.2.0: crawl_success_rate carries a real, harmless bug on purpose (no crawl yet
     divides by zero) so Flare's onboarding of the web crawler has something to repair.
     Fixed on 2026-10-26 by Flare's approved candidate (applied live on the VM).
-Copyright (c) 2026 J. Apps. Licensed under the Apache License 2.0.
+Copyright (c) 2026 J. Apps. Licensed under the MIT License.
 """
 
 from __future__ import annotations
