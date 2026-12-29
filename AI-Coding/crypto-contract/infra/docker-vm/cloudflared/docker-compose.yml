@@ -1,0 +1,34 @@
+# ============================================================================
+# Project: J. Apps - AI-Coding Tooling
+# Module: AI-Coding/crypto-contract / infra/docker-vm/cloudflared/docker-compose.yml
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 0.9.0
+# Description: Cloudflare tunnel for the public names of apps on the workload VM.
+# New in v0.9.0: first version (move from the NAS app catalog to the workload VM).
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+# ============================================================================
+# The tunnel only dials out, it opens no port. Its token comes from OpenBao (TUNNEL_TOKEN).
+services:
+  cloudflared:
+    image: ${CLOUDFLARED_IMAGE:?set the pinned image}
+    container_name: cloudflared
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_METRICS: 127.0.0.1:2000
+    env_file:
+      - path: /run/japps/cloudflared/.env
+        format: raw
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:2000", "ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    read_only: true
+    pids_limit: 128
+    mem_limit: 256m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

@@ -1,0 +1,163 @@
+# ============================================================================
+# Project: J. Apps - AI-Coding Tooling
+# Module: AI-Coding/crypto-contract / infra/docker-vm/immich/docker-compose.yml
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 0.9.0
+# Description: Immich (photos) with Postgres, Valkey and machine learning on the workload VM.
+# New in v0.9.0: first version (move from the NAS app catalog to the workload VM); cache folder
+#   for Immich 4. The database of a newer Immich cannot go back, so switch with update.sh.
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+# ============================================================================
+# Every folder must already exist: a missing data disk stops the start instead of
+# giving Immich an empty library.
+services:
+  postgres:
+    image: ${IMMICH_POSTGRES_IMAGE:?set the pinned image}
+    container_name: immich-postgres
+    user: "999:999"
+    shm_size: 256m
+    environment:
+      POSTGRES_USER: immich
+      POSTGRES_DB: immich
+      POSTGRES_PASSWORD: ${IMMICH_DB_PASSWORD:?missing}
+      # The data sits on hard disks behind the VM disk, not on an SSD.
+      DB_STORAGE_TYPE: HDD
+      TZ: Europe/Berlin
+    volumes:
+      - type: bind
+        source: ${APP_DATA:?set the data folder}/postgres
+        target: /var/lib/postgresql/data
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U immich -d immich"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    pids_limit: 256
+    mem_limit: 2g
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  redis:
+    image: ${IMMICH_VALKEY_IMAGE:?set the pinned image}
+    container_name: immich-redis
+    user: "568:568"
+    environment:
+      REDIS_PASSWORD: ${IMMICH_REDIS_PASSWORD:?missing}
+      REDISCLI_AUTH: ${IMMICH_REDIS_PASSWORD:?missing}
+    # The password goes in through stdin, so it does not show up in the process list.
+    command: ["sh", "-c", "printf 'port 6379\\nrequirepass %s\\n' \"$$REDIS_PASSWORD\" | exec valkey-server -"]
+    tmpfs:
+      - /data:uid=568,gid=568,mode=0700,size=256m
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -h 127.0.0.1 -p 6379 ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    pids_limit: 64
+    mem_limit: 512m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  machine-learning:
+    image: ${IMMICH_ML_IMAGE:?set the pinned image}
+    container_name: immich-machine-learning
+    environment:
+      IMMICH_PORT: "32002"
+      MACHINE_LEARNING_CACHE_FOLDER: /mlcache
+      HF_HOME: /mlcache
+      TRANSFORMERS_CACHE: /mlcache
+      MPLCONFIGDIR: /mlcache/matplotlib
+      TZ: Europe/Berlin
+    volumes:
+      - type: bind
+        source: ${APP_DATA:?set the data folder}/ml-cache
+        target: /mlcache
+        bind:
+          create_host_path: false
+    pids_limit: 512
+    mem_limit: 4g
+    cpus: 3
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  server:
+    image: ${IMMICH_SERVER_IMAGE:?set the pinned image}
+    container_name: immich-server
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      IMMICH_PORT: "30041"
+      IMMICH_MACHINE_LEARNING_ENABLED: "true"
+      IMMICH_MACHINE_LEARNING_URL: http://machine-learning:32002
+      DB_HOSTNAME: postgres
+      DB_PORT: "5432"
+      DB_USERNAME: immich
+      DB_DATABASE_NAME: immich
+      DB_PASSWORD: ${IMMICH_DB_PASSWORD:?missing}
+      REDIS_HOSTNAME: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${IMMICH_REDIS_PASSWORD:?missing}
+      NODE_ENV: production
+      TZ: Europe/Berlin
+    ports:
+      - "${APP_BIND:-127.0.0.1}:30041:30041"
+    volumes:
+      - type: bind
+        source: ${APP_DATA:?set the data folder}/upload
+        target: /data/upload
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${APP_DATA:?set the data folder}/thumbs
+        target: /data/thumbs
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${APP_DATA:?set the data folder}/library
+        target: /data/library
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${APP_DATA:?set the data folder}/profile
+        target: /data/profile
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${APP_DATA:?set the data folder}/encoded-video
+        target: /data/encoded-video
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${APP_DATA:?set the data folder}/backups
+        target: /data/backups
+        bind:
+          create_host_path: false
+      # Only things Immich can fetch again.
+      - type: bind
+        source: ${APP_DATA:?set the data folder}/cache
+        target: /cache
+        bind:
+          create_host_path: false
+    pids_limit: 512
+    mem_limit: 4g
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

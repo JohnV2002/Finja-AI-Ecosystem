@@ -1,0 +1,17 @@
+# ============================================================================
+# Project: J. Apps - AI-Coding Tooling
+# Module: AI-Coding/crypto-contract / infra/docker-vm/romm/project.conf.example
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 0.9.0
+# Description: Host settings of the romm project, installed as /etc/japps/projects/romm.conf.
+#   The *_IMAGE pins live here so Flare's update watch can read them (japps-images).
+# New in v0.9.0: first version (move from the NAS app catalog to the workload VM).
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+# ============================================================================
+DIR=/home/<user>/romm
+COMPOSE_FILES=-f docker-compose.yml --env-file /run/japps/romm/.env
+APP_BIND=127.0.0.1
+APP_DATA=/srv/japps-data/romm
+ROMM_POSTGRES_IMAGE=postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+ROMM_VALKEY_IMAGE=ghcr.io/valkey-io/valkey:9.2.2@sha256:1789cb9924bde095461d6d1f4543deefa5929aaff7808a86f4b8f0f275a60b91
+ROMM_IMAGE=ghcr.io/rommapp/romm:5.5.2@sha256:2a25d29b01e74189b6d64565a9a71ca4c5bd578a2acf45abdc13477599da7076

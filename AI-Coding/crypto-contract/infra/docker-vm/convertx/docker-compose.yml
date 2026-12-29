@@ -1,0 +1,41 @@
+# ============================================================================
+# Project: J. Apps - AI-Coding Tooling
+# Module: AI-Coding/crypto-contract / infra/docker-vm/convertx/docker-compose.yml
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 0.9.0
+# Description: ConvertX (file converter) on the workload VM.
+# New in v0.9.0: first version (move from the NAS app catalog to the workload VM).
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+# ============================================================================
+services:
+  convertx:
+    image: ${CONVERTX_IMAGE:?set the pinned image}
+    container_name: convertx
+    user: "568:568"
+    environment:
+      HTTP_ALLOWED: "true"
+      WEBROOT: ""
+      TZ: Europe/Berlin
+    ports:
+      - "${APP_BIND:-127.0.0.1}:30154:3000"
+    volumes:
+      - type: bind
+        source: ${APP_DATA:?set the data folder}/data
+        target: /app/data
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /.config:uid=568,gid=568,mode=0700,size=256m
+    healthcheck:
+      test: ["CMD", "curl", "--silent", "--output", "/dev/null", "--show-error", "--fail", "http://127.0.0.1:3000/healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    pids_limit: 512
+    mem_limit: 2g
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

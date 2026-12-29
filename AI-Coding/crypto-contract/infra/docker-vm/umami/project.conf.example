@@ -1,0 +1,16 @@
+# ============================================================================
+# Project: J. Apps - AI-Coding Tooling
+# Module: AI-Coding/crypto-contract / infra/docker-vm/umami/project.conf.example
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 0.9.0
+# Description: Host settings of the umami project, installed as /etc/japps/projects/umami.conf.
+#   The *_IMAGE pins live here so Flare's update watch can read them (japps-images).
+# New in v0.9.0: first version (move from the NAS app catalog to the workload VM).
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+# ============================================================================
+DIR=/home/<user>/umami
+COMPOSE_FILES=-f docker-compose.yml
+APP_BIND=127.0.0.1
+APP_DATA=/srv/japps-data/umami
+UMAMI_POSTGRES_IMAGE=postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+UMAMI_IMAGE=ghcr.io/umami-software/umami:3.5.1@sha256:3a7d6bc4a873db874c0674fd38cddb2507d416dc7beccacd19e2d196d02222a0

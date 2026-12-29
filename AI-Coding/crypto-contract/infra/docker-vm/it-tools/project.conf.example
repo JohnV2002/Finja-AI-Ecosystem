@@ -1,0 +1,15 @@
+# ============================================================================
+# Project: J. Apps - AI-Coding Tooling
+# Module: AI-Coding/crypto-contract / infra/docker-vm/it-tools/project.conf.example
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 0.9.0
+# Description: Host settings of the it-tools project, installed as /etc/japps/projects/it-tools.conf.
+#   The *_IMAGE pins live here so Flare's update watch can read them (japps-images).
+# New in v0.9.0: first version (move from the NAS app catalog to the workload VM).
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+# ============================================================================
+DIR=/home/<user>/it-tools
+COMPOSE_FILES=-f docker-compose.yml
+APP_BIND=127.0.0.1
+SECRETS=none
+IT_TOOLS_IMAGE=ghcr.io/corentinth/it-tools:2024.10.22-7ca5933@sha256:8b8128748339583ca951af03dfe02a9a4d7363f61a216226fc28030731a5a61f

@@ -1,0 +1,72 @@
+# ============================================================================
+# Project: J. Apps - AI-Coding Tooling
+# Module: AI-Coding/crypto-contract / infra/docker-vm/umami/docker-compose.yml
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 0.9.0
+# Description: Umami (website statistics) with its own Postgres on the workload VM.
+# New in v0.9.0: first version (move from the NAS app catalog to the workload VM).
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+# ============================================================================
+# The secrets file is read raw: the values may contain characters that compose would interpolate.
+services:
+  postgres:
+    container_name: umami-postgres
+    environment:
+      POSTGRES_USER: umami
+      POSTGRES_DB: umami
+      PGDATA: /var/lib/postgresql/17/docker
+      TZ: Europe/Berlin
+    env_file:
+      - path: /run/japps/umami/.env
+        format: raw
+    image: ${UMAMI_POSTGRES_IMAGE:?set the pinned image}
+    user: "999:999"
+    shm_size: 256m
+    volumes:
+      - type: bind
+        source: ${APP_DATA:?set the data folder}/postgres
+        target: /var/lib/postgresql
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U umami -d umami"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    pids_limit: 256
+    mem_limit: 512m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  umami:
+    image: ${UMAMI_IMAGE:?set the pinned image}
+    container_name: umami
+    user: "1001:1001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: "30060"
+      TZ: Europe/Berlin
+    env_file:
+      - path: /run/japps/umami/.env
+        format: raw
+    ports:
+      - "${APP_BIND:-127.0.0.1}:30060:30060"
+    healthcheck:
+      test: ["CMD", "curl", "--silent", "--output", "/dev/null", "--show-error", "--fail", "http://127.0.0.1:30060/api/heartbeat"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    pids_limit: 256
+    mem_limit: 1g
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
