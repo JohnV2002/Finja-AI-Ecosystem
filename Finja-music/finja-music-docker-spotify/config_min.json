@@ -2,6 +2,7 @@
   "input_path": "Nowplaying/nowplaying.txt",
   "fixed_outputs": "Nowplaying",
   "interval_s": 2.0,
+  "debug": false,
   "init_write": true,
 
   "genres_template": "Pop • Nightcore • Speed Up",
@@ -10,7 +11,6 @@
   "genres_joiner": " • ",
 
   "songs_kb_path": "SongsDB/songs_kb.json",
-  "kb_index_cache_path": "cache/kb_index.pkl",
 
   "show_special_version_in_genres": true,
   "special_version_prefix": "",

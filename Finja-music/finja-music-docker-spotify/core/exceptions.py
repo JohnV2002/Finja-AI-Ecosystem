@@ -2,8 +2,9 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-music-docker-spotify / core / exceptions.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.4.0
+Version: 1.5.0
 Description: Structured FINJA errors of the Docker music service (module finja-music-docker).
+New in 1.5.0: FINJA-542 (settings or Spotify login in OpenBao not reachable).
 New in 1.3.0: First version: FINJA-408 Spotify reauthorization, FINJA-522 polling loop,
     FINJA-523 unexpected request, FINJA-524 diagnostics probe, shared FINJA-512.
 Copyright (c) 2026 J. Apps. Licensed under the MIT License.
@@ -97,3 +98,12 @@ class AnalyticsDeliveryError(AppError):
 
     def __init__(self, message: str = "Analytics events could not be delivered.", **kw):
         super().__init__(message, module=kw.pop("module", "finja-music-docker"), **kw)
+
+
+# --- FINJA-542 [tool] owner=finja-music-docker-spotify module=finja-music-docker ---
+# Ledger-reserved: do not reuse this number under prefix FINJA
+class MusicTokenStoreError(AppError):
+    code_num = 542
+
+    def __init__(self, message: str = 'Settings or the Spotify login could not be read from or stored in OpenBao.', **kw):
+        super().__init__(message, module=kw.pop('module', 'finja-music-docker'), **kw)

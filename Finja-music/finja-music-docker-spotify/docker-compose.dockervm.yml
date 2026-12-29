@@ -2,10 +2,18 @@
 #  Project: Finja Musik Docker Spotify - Docker Compose (workload VM override)
 #  Module: finja-music-docker-spotify
 #  Author: J. Apps (JohnV2002 / Sodakiller1)
-#  Version: 1.4.0
+#  Version: 1.5.0
 #  Description: Overrides for the hardened workload VM.
 #
-#  ✨ New in 1.4.0 (workload VM):
+#  ✨ New in 1.5.0:
+#    • The service signs in to OpenBao itself. The files address, ca.crt,
+#      collector-ca.crt, collector-route.yml, role_id and secret_id live in
+#      ~/.config/finja-musik-api-bao. With userns-remap the container's user
+#      is a stranger on the host, so the files are readable for others; the
+#      folders above (home and .config, both 0700) keep every other account out
+#    • The port is on loopback only until Finja V3 gets its TLS way in
+#
+#  📜 Changelog 1.4.0 (workload VM):
 #    • Spotify keys, ANALYTICS_* and the probe token come from OpenBao at
 #      start (japps-secrets writes them to /run, RAM only); no private/.env
 #    • The Flare/Finja network is gone; the port is bound to loopback and
@@ -18,17 +26,14 @@
 
 services:
   finja-musik-api:
-    env_file: !override
-      - /run/japps/finja-musik-api/.env
-    ports: !override
-      - "127.0.0.1:8022:8022"
-      - "${MUSIC_BIND_IP:?set MUSIC_BIND_IP}:8022:8022"
+    extends:
+      file: ../.config/finja-musik-api-bao/collector-route.yml
+      service: collector-route
+    volumes:
+      - type: bind
+        source: ../.config/finja-musik-api-bao
+        target: /run/secrets/finja-musik-api
+        read_only: true
+        bind:
+          create_host_path: false
     user: "1000:1000"
-    networks: !override
-      - default
-    read_only: true
-    tmpfs:
-      - /tmp:rw,nosuid,nodev,size=32m
-
-networks: !override
-  default: {}

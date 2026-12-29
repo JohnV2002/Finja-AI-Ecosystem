@@ -1,0 +1,85 @@
+{
+  "schema_version": "1.0",
+  "service": "finja-music-docker-spotify",
+  "keys": {
+    "provider": "openbao",
+    "bao_path": "comm/finja-music-docker-spotify",
+    "env_prefix": "JCOMM_KEY_"
+  },
+  "replay_window_seconds": 60,
+  "listen": [
+    {
+      "port": 8022,
+      "scope": "loopback"
+    }
+  ],
+  "serves": [
+    {
+      "action": "music.current.v1",
+      "method": "GET",
+      "path": "/get/Finja",
+      "schema": null,
+      "params_schema": null,
+      "max_bytes": 0,
+      "callers": [
+        "finja-nerven-zentrale-v3"
+      ],
+      "transport": "tls",
+      "state_changing": false,
+      "port": 8022
+    },
+    {
+      "action": "music.songs.v1",
+      "method": "GET",
+      "path": "/get/songs",
+      "schema": null,
+      "params_schema": "contracts/communication/music.songs.v1.params.json",
+      "max_bytes": 0,
+      "callers": [
+        "finja-nerven-zentrale-v3"
+      ],
+      "transport": "tls",
+      "state_changing": false,
+      "port": 8022
+    },
+    {
+      "action": "music.song.features.v1",
+      "method": "GET",
+      "path": "/get/song_features",
+      "schema": null,
+      "params_schema": "contracts/communication/music.song.features.v1.params.json",
+      "max_bytes": 0,
+      "callers": [
+        "finja-nerven-zentrale-v3"
+      ],
+      "transport": "tls",
+      "state_changing": false,
+      "port": 8022
+    },
+    {
+      "action": "diagnostics.probe.v1",
+      "method": "GET",
+      "path": "/diagnostics/probe",
+      "schema": null,
+      "params_schema": null,
+      "max_bytes": 0,
+      "callers": [
+        "flare"
+      ],
+      "transport": "tls",
+      "state_changing": false,
+      "port": 8022
+    }
+  ],
+  "calls": [
+    {
+      "service": "analytics-collector",
+      "action": "analytics.ingest.v1",
+      "endpoint_env": "ANALYTICS_ENDPOINT",
+      "on_down": "fail_open",
+      "reason": "Telemetry is optional for the music service."
+    }
+  ],
+  "exceptions": [],
+  "scan_exclude": []
+}

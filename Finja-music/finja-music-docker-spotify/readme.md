@@ -1,12 +1,18 @@
-# 🎵 Finja Music System (Docker) v1.4.0
+# 🎵 Finja Music System (Docker) v1.5.0
 *Intelligent Spotify tracking, reaction generation & knowledge base for streamers. 💙*
 
-[![Version](https://img.shields.io/badge/version-1.4.0-blue.svg)](https://github.com/JohnV2002/finja-music-docker-spotify)
+[![Version](https://img.shields.io/badge/version-1.5.0-blue.svg)](https://github.com/JohnV2002/finja-music-docker-spotify)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](../../LICENSE)
-[![Python](https://img.shields.io/badge/python-3.11-yellow.svg)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/python-3.14-yellow.svg)](https://www.python.org/)
 [![Docker](https://img.shields.io/badge/docker-ready-blue.svg)](https://www.docker.com/)
 
-> **✨ New in v1.4.0:**
+> **✨ New in v1.5.0:**
+> - **OpenBao instead of `.env`:** settings and the Spotify login live in OpenBao; when Spotify renews the login, the new one is stored there at once. `authorize_spotify.py` links an account, everybody uses their own.
+> - **Signed access:** only declared services may ask what is playing (`communication_contract.json`); the port listens on loopback.
+> - **Finja's song memory is safe:** an unreadable `memory.json` is reported and never overwritten. It keeps songs, scores and the day, nothing about a person; songs no longer appear in the log.
+> - **Image:** digest-pinned Python 3.14, hash-checked dependencies, no pickle cache.
+>
+> **Changelog v1.4.0:**
 > - **Hardened host override:** `docker-compose.dockervm.yml` layers the hardened workload host on top of `docker-compose.yml`: settings come from a file the host renders from OpenBao into RAM (`/run/japps/<project>/.env`), the root filesystem is read-only and the LAN bind address is host configuration, never committed. The container runs as an unprivileged user.
 >
 > **Changelog v1.3.1:**
@@ -60,26 +66,20 @@
    cd finja-music-docker-spotify
    ```
 
-2. **Add credentials:**
-   ```bash
-   mkdir -p private
-   cp .env.example private/.env
-   ```
-   Then edit `private/.env`:
-   ```ini
-   SPOTIFY_CLIENT_ID=your_id_here
-   SPOTIFY_CLIENT_SECRET=your_secret_here
-   SPOTIFY_REFRESH_TOKEN=your_token_here
-   ```
+2. **Prepare OpenBao** as described in [Installation](#-installation).
 
 3. **Launch with Docker:**
    ```bash
    docker compose up -d --build
    ```
 
-4. **Verify it's working:**
-   Open `http://localhost:8022/get/Finja` in your browser.
-   You should see a JSON response with the current song reaction.
+4. **Link your Spotify account:**
+   ```bash
+   docker exec -it finja-musik-api python authorize_spotify.py
+   ```
+
+5. **Verify it's working:**
+   Open `http://localhost:8022/health` in your browser: `spotify.status` turns to `ok` within a minute.
 
 ---
 
@@ -105,7 +105,7 @@ A local database that allows Finja to "know" music.
 Exposes the state to the outside world (e.g., for OBS overlays).
 - **Port:** 8022
 - **Format:** JSON
-- **Performance:** Caches results to prevent unnecessary re-calculation.
+- **Access:** Signed requests only, see [API Endpoints](#-api-endpoints).
 
 ---
 
@@ -115,7 +115,7 @@ Exposes the state to the outside world (e.g., for OBS overlays).
 
 - **Docker & Docker Compose**
 - **Spotify Developer Account** (to get Client ID/Secret)
-- **Spotify Refresh Token** (for headless authentication)
+- **OpenBao** (or HashiCorp Vault) with a KV v2 engine named `secret`
 
 ### Step 1: Clone Repository
 
@@ -124,23 +124,17 @@ git clone https://github.com/JohnV2002/finja-music-docker-spotify.git
 cd finja-music-docker-spotify
 ```
 
-### Step 2: Environment Setup
+### Step 2: OpenBao
 
-Copy the template and fill in your real values. **Never commit `private/`!**
+The service signs in with its own AppRole. It may read `secret/finja-musik-api/settings` and read, create and update `secret/finja-musik-api/spotify`, nothing else. Put these files into a folder and mount it read-only to `/run/secrets/finja-musik-api` (or name another folder in `FINJA_MUSIC_BAO_DIR`):
 
-```bash
-mkdir -p private
-cp .env.example private/.env
-```
+| File | Content |
+|------|---------|
+| `address` | `https://...` address of OpenBao |
+| `ca.crt` | the CA that signed its certificate |
+| `role_id`, `secret_id` | the AppRole |
 
-`private/.env`:
-```ini
-SPOTIFY_CLIENT_ID=abc123...
-SPOTIFY_CLIENT_SECRET=def456...
-SPOTIFY_REFRESH_TOKEN=ghi789...
-UID=1000  # Optional: Your Linux User ID
-GID=1000  # Optional: Your Linux Group ID
-```
+The settings record holds `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` and `SPOTIFY_REDIRECT_URI` of your Spotify app, one `JCOMM_KEY_<CALLER>` per service that may ask, and the optional `ANALYTICS_*` values. The Spotify record is written by the service itself.
 
 ### Step 3: Start Container
 
@@ -148,7 +142,15 @@ GID=1000  # Optional: Your Linux Group ID
 docker compose up -d --build
 ```
 
-The service will start on `0.0.0.0:8022`.
+The service listens on `127.0.0.1:8022`.
+
+### Step 4: Link a Spotify Account
+
+```bash
+docker exec -it finja-musik-api python authorize_spotify.py
+```
+
+Open the printed address, check that it shows **your** account, allow access and paste the complete address of the page you land on. That page does not load, which is expected. The paste stays invisible and the login goes straight into OpenBao. Run it again to link another account.
 
 ---
 
@@ -170,7 +172,7 @@ All logic is configurable via JSON files mapped into the container.
   "interval_s": 5,
   "token_refresh_interval_s": 1500,
   "special_version_prefix": " (",
-  "debug": true
+  "debug": false
 }
 ```
 
@@ -178,7 +180,7 @@ All logic is configurable via JSON files mapped into the container.
 
 ## 📡 API Endpoints
 
-The service exposes a FastAPI interface on Port **8022**.
+The service exposes a FastAPI interface on Port **8022**. Everything except `/` and `/health` needs a request signed with jcomm (RFC 9421, see `communication_contract.json`); unsigned requests get 401. Between two machines the way has to be TLS, so publish the port only behind a TLS relay.
 
 | Method | Endpoint | Description | Response Example |
 |--------|----------|-------------|------------------|
@@ -193,7 +195,7 @@ The service exposes a FastAPI interface on Port **8022**.
 **`/get/songs`** — Browse the Knowledge Base:
 - `artist` — Filter by artist name (fuzzy, case-insensitive)
 - `genre` — Filter by genre/tag
-- `limit` — Max results (default: 500)
+- `limit` — Max results, 0 to 9999 (default: 500)
 
 **`/get/song_features`** — Look up a specific song:
 - `title` — Song title
@@ -221,17 +223,22 @@ The service exposes a FastAPI interface on Port **8022**.
 ```
 finja-music-docker-spotify/
 ├── app.py                  # Main application logic
+├── authorize_spotify.py    # Links a Spotify account, login goes into OpenBao
+├── core/                   # Errors and OpenBao access
+├── jcomm/                  # Signed requests (vendored, do not edit)
+├── contracts/              # Error manifest and request schemas
 ├── config_min.json         # Core settings
 ├── docker-compose.yml      # Service definition
 ├── Dockerfile              # Image build instructions
-├── requirements.txt        # Python dependencies
+├── requirements.txt        # Direct dependencies
+├── requirements.lock       # Hash-checked versions for the image
 ├── test_music_app.py       # Unit & Integration tests
+├── test_openbao_login.py   # OpenBao and account linking tests
 ├── jank_scraper.js         # Spicetify BPM/Key scraper extension
 ├── merge_bpm.py            # Migration tool: merge scraped BPM data into KB
-├── .env.example            # Template -- copy to private/.env and fill in
+├── .env.example            # Host settings for compose, no secrets
 ├── .gitignore
 ├── .dockerignore
-├── private/                # Real secrets (private/.env) -- never synced/committed
 ├── Memory/                 # Data folder
 │   ├── memory.json         # Long-term history
 │   ├── reactions.json      # Config for text output
@@ -244,15 +251,9 @@ finja-music-docker-spotify/
 
 This project includes a comprehensive test suite.
 
-**Run inside Docker (Recommended):**
 ```bash
-docker compose exec finja-musik-api python -m unittest test_music_app.py
-```
-
-**Run locally:**
-```bash
-pip install -r requirements.txt
-python -m unittest test_music_app.py
+pip install -r requirements.txt pytest httpx2
+pytest .
 ```
 
 ---
@@ -290,11 +291,8 @@ python merge_bpm.py
 
 **Problem:** `FINJA-408 Spotify login expired or was revoked (invalid_grant)` / `/health` shows `reauthorization_needed`
 - **Cause:** Spotify ends refresh tokens 6 months after the login (since July 2026), or access was removed in your Spotify account.
-- **Fix:** On the PC with your browser, add `http://127.0.0.1:8888/callback` as a redirect URI in your app on the Spotify developer dashboard (once), then run:
-  ```bash
-  python spotify_reauth.py
-  ```
-  Log in; the new token lands in `private/.env` (never printed). With `--all-in-one-config <path>/config/config_spotify.json` the All-in-One edition gets it too. Copy `private/.env` to the server and restart the container.
+- **Fix:** Link the account again: `docker exec -it finja-musik-api python authorize_spotify.py`. The service notices the new login within a minute, no restart needed.
+- **All-in-One edition:** `python spotify_reauth.py --all-in-one-config <path>/config/config_spotify.json` renews its token on the PC.
 - **Note:** Development-mode Spotify apps need the app owner to have Spotify Premium (since February 2026).
 
 **Problem:** "Unknown" genre/reaction
@@ -303,9 +301,9 @@ python merge_bpm.py
 
 ### Flare & Analytics (optional)
 
-Settings in `private/.env` (see `.env.example`): `ANALYTICS_ENABLED`, `ANALYTICS_ENDPOINT` (e.g. `http://analytics-collector:8080` on the `flare-finja-private` network), `ANALYTICS_TOKEN`, `MUSIC_DOCKER_PROBE_TOKEN` (empty = probe off). Off means no thread and no network traffic. The compose file joins the external network `flare-finja-private` (create it once with `docker network create flare-finja-private`); `MUSIC_DOCKER_BIND` in a `.env` next to `docker-compose.yml` sets the port's bind address.
+`ANALYTICS_ENABLED`, `ANALYTICS_ENDPOINT` (https), `ANALYTICS_KEY` and `ANALYTICS_CA_FILE` in the settings record switch it on; without them there is no thread and no network traffic. Batches are signed with the project's own key. The probe answers only Flare's signature.
 
-Errors: `FINJA-408` Spotify login expired/revoked or not configured (Flare asks a person), `FINJA-522` the polling loop, `FINJA-523` an unexpected request failure, `FINJA-524` the diagnostics probe.
+Errors: `FINJA-408` Spotify login expired/revoked or not configured (Flare asks a person), `FINJA-522` the polling loop, `FINJA-523` an unexpected request failure, `FINJA-524` the diagnostics probe, `FINJA-542` OpenBao cannot be reached.
 
 ### Docker Issues
 
@@ -319,7 +317,7 @@ Errors: `FINJA-408` Spotify login expired/revoked or not configured (Flare asks 
 **Problem:** Permissions error in `Memory/`
 - **Solution:** Ensure the host user owns the mapped directories.
   ```bash
-  sudo chown -R $USER:$USER Memory Nowplaying SongsDB cache
+  sudo chown -R $USER:$USER Memory Nowplaying SongsDB
   ```
 
 ---
@@ -328,9 +326,9 @@ Errors: `FINJA-408` Spotify login expired/revoked or not configured (Flare asks 
 
 ### Best Practices
 
-- ⚠️ **Never commit `private/`** — that's where `private/.env` and your real Spotify credentials live
+- ⚠️ **Keep** Spotify credentials and keys in OpenBao, never in a file of this folder
 - ⚠️ **Never share Spotify Tokens** publicly
-- ⚠️ **Restrict API access** if running on a public server (use a reverse proxy)
+- ⚠️ **Never publish the port without TLS**; the signature protects who may ask, TLS what is answered
 
 `.gitignore` already covers `private/`, `.env`, caches, and the real (vs. seed/example)
 `Memory/`/`SongsDB/` data files — see the repo's own `.gitignore` for the full list.
@@ -344,10 +342,22 @@ We welcome contributions! Here's how:
 1. **Fork the repository**
 2. **Create a feature branch** (`git checkout -b feature/amazing-logic`)
 3. **Make your changes**
-4. **Run tests** (`python -m unittest test_music_app.py`)
+4. **Run tests** (`pytest .`)
 5. **Commit your changes** (`git commit -m 'Add amazing logic'`)
 6. **Push to branch** (`git push origin feature/amazing-logic`)
 7. **Open a Pull Request**
+
+---
+
+## 💖 Acknowledgments
+
+- **FastAPI** — Modern high-performance web framework
+- **Requests** — Reliable HTTP client
+- **Docker** — Containerization magic
+
+---
+
+*Finja says: "Music is the answer. 🎧"*
 
 ---
 
@@ -361,12 +371,8 @@ Ecosystem exceptions (assets, Apache modules): root [README — License & Usage]
 
 ---
 
-## 💖 Acknowledgments
+## 🆘 Support & Contact
 
-- **FastAPI** — Modern high-performance web framework
-- **Spotipy/Requests** — Reliable HTTP clients
-- **Docker** — Containerization magic
-
----
-
-*Finja says: "Music is the answer. 🎧"*
+- **Email:** contact@jappshome.de
+- **Website:** [jappshome.de](https://jappshome.de)
+- **Support:** [Buy Me a Coffee](https://buymeacoffee.com/J.Apps)

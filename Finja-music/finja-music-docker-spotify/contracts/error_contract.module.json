@@ -11,6 +11,11 @@
       "source": "core/exceptions.py"
     },
     {
+      "code": "FINJA-512",
+      "name": "AnalyticsDeliveryError",
+      "source": "core/exceptions.py"
+    },
+    {
       "code": "FINJA-522",
       "name": "MusicDockerLoopError",
       "source": "core/exceptions.py"
@@ -26,8 +31,8 @@
       "source": "core/exceptions.py"
     },
     {
-      "code": "FINJA-512",
-      "name": "AnalyticsDeliveryError",
+      "code": "FINJA-542",
+      "name": "MusicTokenStoreError",
       "source": "core/exceptions.py"
     }
   ]

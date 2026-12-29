@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Query of GET /get/songs",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "artist": {
+      "type": "string",
+      "maxLength": 300
+    },
+    "genre": {
+      "type": "string",
+      "maxLength": 300
+    },
+    "limit": {
+      "type": "string",
+      "pattern": "^[0-9]{1,4}$",
+      "maxLength": 4
+    }
+  }
+}

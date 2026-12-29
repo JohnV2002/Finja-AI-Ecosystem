@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0",
+  "profile": "pq-hybrid-2026",
+  "project": {
+    "id": "finja-music-docker-spotify",
+    "languages": [
+      "python",
+      "javascript"
+    ]
+  },
+  "data": {
+    "customer_data": false,
+    "stores": [
+      {
+        "name": "Finja's own song knowledge (Memory/memory.json, SongsDB): songs, scores and the day she last heard them, nothing about a person",
+        "kind": "json",
+        "medium": "disk",
+        "protection": "none_needed",
+        "lifecycle": {
+          "retention_days": null,
+          "until": "project_retired",
+          "erasure": "not_personal",
+          "backup_days": null
+        }
+      }
+    ],
+    "operator_secrets": {
+      "spotify": "OpenBao KV v2, own record for the linked account. No application backups."
+    }
+  },
+  "keys": {
+    "provider": "openbao",
+    "kek_env_prefix": "JCRYPTO_KEK_",
+    "rotation_days": 90
+  },
+  "secrets": {
+    "source": "openbao",
+    "env_files": []
+  },
+  "exceptions": [],
+  "scan_exclude": []
+}
