@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-instagram / tests / test_reel_stats.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.2.0
+Version: 2.0.0
 Description: Unit tests for the Reel statistics: plain unittest classes without heavy imports,
     so Flare's offline sandbox (unittest discovery) can run them next to reel_stats.py.
 New in v1.2.0: First version.

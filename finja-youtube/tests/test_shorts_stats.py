@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-youtube / tests / test_shorts_stats.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.2.0
+Version: 2.0.0
 Description: Unit tests for the Shorts statistics: plain unittest classes without heavy imports,
     so Flare's offline sandbox (unittest discovery) can run them next to shorts_stats.py.
 New in v1.2.0: First version.

@@ -19,5 +19,3 @@ venv/
 coverage.xml
 htmlcov/
 
-# Docker/runtime
-screenshots/

@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-instagram / reel_stats.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.2.0
+Version: 2.0.0
 Description: Small Reel statistics behind the owner-only diagnostics probe.
 New in v1.2.0: like_rate carries a real, harmless bug on purpose (no Reel seen yet divides by
     zero) so Flare's onboarding of Finja Instagram has something to repair.

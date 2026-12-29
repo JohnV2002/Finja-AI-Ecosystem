@@ -13,7 +13,7 @@ All modules are designed to work seamlessly with OpenWebUI and can be easily dep
 | Module | Description | Status |
 | :--- | :--- | :--- |
 | 🧠 **Cloud Memory** | Long-term memory storage per user and **True TTS Network Caching**. | ✅ Ready (v4.5.0) 🔥 |
-| 🌐 **Web Crawler** | Anonymous web searches via Tor + DDG + Fallbacks to provide up-to-date data. | ✅ Ready (v2.2.0) 🔥 |
+| 🌐 **Web Crawler** | Looks things up in official sources through Tor, for signed requests of Finja V3. No longer an Open WebUI search. | ✅ Ready (v3.0.0) 🔥 |
 | 📄 **OCR Service** | Extracts text from uploaded documents and images (PDFs, JPGs, etc.). | ⛔ Not maintained |
 | 🎨 **Image Generation** | Generates images locally on your own hardware via Stable Diffusion. | ⛔ Not maintained |
 | 🗣️ **Text-to-Speech (TTS)** | *Moved:* Speech synthesis module. | 🚧 Moved to Neural System |
@@ -32,8 +32,8 @@ This module provides a lightweight server that allows the AI to remember facts a
 [➡️ **Go to the detailed setup guide for the Memory module...**](./finja-Memory/readme.md)
 
 ### 🌐 Web Crawler
-With this module, your AI can access up-to-date information from the internet. It performs search queries anonymously.
--   **Key Features:** Hybrid search using DuckDuckGo with Google fallback (and Wikipedia Tabby Cat emergency fallback). Anonymized via Tor, protected by bearer tokens, and heavily refactored for low Cognitive Complexity. Features a 100% passing Pytest CI/CD pipeline.
+Finja's experts look things up here: Wikipedia, German law, questions about cars, food.
+-   **Key Features:** Every request goes through Tor, questions are kept nowhere, only signed requests of declared services are answered. Since v3.0.0 it no longer serves Open WebUI's "External Web Search" (last version with it: v2.2.0).
 -   **Technology:** FastAPI, Python, Tor, Docker, Pytest.
 
 [➡️ **Go to the detailed setup guide for the Web Crawler...**](./finja-web-crawler/readme.md)

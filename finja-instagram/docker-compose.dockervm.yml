@@ -1,0 +1,33 @@
+# ======================================================================
+#          Finja Instagram Reels – Docker Compose (workload VM override)
+# ======================================================================
+#
+#   Project: Finja - Twitch Interactivity Suite
+#   Module:  finja-instagram
+#   Author:  J. Apps (JohnV2002 / Sodakiller1)
+#   Version: 2.0.0
+#
+#   The unit japps-project@finja-instagram brings the secrets from OpenBao
+#   (record projects/finja-instagram) in /run, which is only memory. The way to
+#   the collector and its CA live in ~/.config/finja-instagram.
+#
+#   New in v2.0.0: First version.
+#
+#   Copyright (c) 2026 J. Apps – Licensed under the MIT License.
+# ======================================================================
+
+services:
+  vpn:
+    extends:
+      file: ../.config/finja-instagram/collector-route.yml
+      service: collector-route
+  browser:
+    environment:
+      ANALYTICS_CA_FILE: /run/collector-ca.crt
+    volumes:
+      - type: bind
+        source: ../.config/finja-instagram/collector-ca.crt
+        target: /run/collector-ca.crt
+        read_only: true
+        bind:
+          create_host_path: false

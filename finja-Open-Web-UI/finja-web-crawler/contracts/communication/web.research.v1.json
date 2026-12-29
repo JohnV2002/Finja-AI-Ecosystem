@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Body of POST /research",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "question",
+    "topic"
+  ],
+  "properties": {
+    "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "description": "Search words, best without anything about a person."
+    },
+    "topic": {
+      "type": "string",
+      "enum": [
+        "general",
+        "history",
+        "law_research",
+        "mechanic",
+        "nutrition"
+      ]
+    },
+    "max_chars": {
+      "type": "integer",
+      "minimum": 500,
+      "maximum": 6000,
+      "description": "Longest text of all sources together (default 4000)."
+    }
+  }
+}

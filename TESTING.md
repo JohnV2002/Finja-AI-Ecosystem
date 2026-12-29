@@ -12,14 +12,9 @@ Finja-AI-Ecosystem/
 │   ├── test_command_bridge.py          # VPet command bridge (Flask)
 │   ├── test_spotify_request_server.py  # Spotify song-request server
 │   └── test_batch_files.py             # Startup .bat integrity checks
-├── finja-youtube/
-│   ├── test_youtube_api.py             # Shorts API (cookies + endpoints, mocked Chrome)
-│   ├── test_autopilot.py               # Autopilot loop + Brain/Discord stubs
-│   └── test_docker_config.py           # Dockerfile/Compose/.dockerignore sanity
-├── finja-instagram/
-│   ├── test_instagram_api.py           # Reels API (cookies JSON+TXT + endpoints)
-│   ├── test_autopilot.py               # Cookie injection + buffer-buster retries
-│   └── test_docker_config.py           # Dockerfile/Compose sanity + naming disambiguation
+├── finja-youtube/ and finja-instagram/
+│   ├── test_browser_api.py             # Signed access, only watching, cookies (invented browser)
+│   └── test_docker_config.py           # Dockerfile/Compose/entrypoint sanity
 ├── finja-weather/
 │   ├── test_weather_api.py             # Auth, cache, consensus merge, error mapping
 │   ├── test_providers.py               # WMO mapping, Open-Meteo/Google parsing
@@ -30,9 +25,7 @@ Finja-AI-Ecosystem/
 │   │   ├── test_memory_server.py       # FastAPI endpoints, CRUD, Auth
 │   │   └── test_adaptive_memory.py     # OpenWebUI plugin filter logic
 │   └── finja-web-crawler/
-│       ├── test_web_crawler.py         # DDG/Google-over-Tor search & fallback logic
-│       ├── test_crawl_worker.py        # Sandboxed per-URL page reader (SSRF guards)
-│       └── test_research_orchestrator.py # Search + crawl + rank orchestration
+│       └── test_search_api.py, test_sources.py, ...  # signed access, sources only through Tor
 └── Finja-music/
     ├── finja-everything-in-once/
     │   ├── test_music_resources.py     # OBS HTML/helper/batch integrity
@@ -60,24 +53,13 @@ export SPOTIPY_REDIRECT_URI=http://localhost:8888/callback
 pytest test_command_bridge.py test_spotify_request_server.py test_batch_files.py -v
 ```
 
-### 📺 Finja YouTube
+### 📺 Finja YouTube and 📸 Finja Instagram
 
 ```bash
-cd finja-youtube
-pip install pytest pytest-cov pytest-mock pyyaml httpx2
-pip install -r requirements.txt   # playwright package only; no browser binaries needed (Chrome is mocked)
+cd finja-youtube   # or finja-instagram
+pip install -r requirements.txt pytest pyyaml httpx2   # no browser needed
 
-pytest test_youtube_api.py test_autopilot.py test_docker_config.py -v
-```
-
-### 📸 Finja Instagram
-
-```bash
-cd finja-instagram
-pip install pytest pytest-cov pytest-mock pyyaml httpx2
-pip install -r requirements.txt
-
-pytest test_instagram_api.py test_autopilot.py test_docker_config.py -v
+pytest . -v
 ```
 
 ### 🌦️ Finja Weather
@@ -110,9 +92,9 @@ pytest test_memory_server.py test_adaptive_memory.py -v
 ```bash
 cd finja-Open-Web-UI/finja-web-crawler
 pip install -r requirements.txt
-pip install pytest httpx httpx2
+pip install pytest pyyaml httpx2
 
-pytest test_web_crawler.py test_crawl_worker.py test_research_orchestrator.py -v
+pytest . -v
 ```
 
 ### 🎵 Music — All-in-One Engine
@@ -143,15 +125,15 @@ Every workflow is **path-scoped**: a Pull Request or Push only triggers the chec
 | Workflow | Module | Python |
 |----------|--------|--------|
 | `finja-chat-tests.yml` | finja-chat | 3.9 / 3.10 / 3.11 |
-| `finja-youtube-tests.yml` | finja-youtube | 3.11 |
-| `finja-instagram-tests.yml` | finja-instagram | 3.11 |
-| `finja-weather-tests.yml` | finja-weather | 3.12 |
+| `finja-youtube-tests.yml` | finja-youtube | 3.11 / 3.14 |
+| `finja-instagram-tests.yml` | finja-instagram | 3.11 / 3.14 |
+| `finja-weather-tests.yml` | finja-weather | 3.11 / 3.14 |
 | `finja-music-everything-in-once.yml` | Finja-music/finja-everything-in-once | 3.9 / 3.10 / 3.11 |
 | `finja-music-docker-spotify.yml` | Finja-music/finja-music-docker-spotify | 3.10 / 3.11 |
 | `memory-tests.yml` | finja-Open-Web-UI/finja-Memory | 3.11 |
-| `web-crawler-tests.yml` | finja-Open-Web-UI/finja-web-crawler | 3.12 |
+| `web-crawler-tests.yml` | finja-Open-Web-UI/finja-web-crawler | 3.11 / 3.14 |
 
-> **Note on Python versions:** modules that ship a Dockerfile pin the CI matrix to their image's base version (e.g. weather → 3.12, youtube/instagram → 3.11). Modules that run on whatever Python the user has installed (e.g. chat) test a wider matrix.
+> **Note on Python versions:** modules that ship a Dockerfile pin the CI matrix to their image's base version (e.g. weather, youtube and instagram → 3.14). Modules that run on whatever Python the user has installed (e.g. chat) test a wider matrix.
 
 ### Docker build checks (no Pytest — just verify the image builds)
 

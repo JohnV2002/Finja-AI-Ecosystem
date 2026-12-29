@@ -1,39 +1,22 @@
 # ======================================================================
-#          Finja Web Crawler – Tor Sidecar (Dockerfile.tor)
+#          Finja Web Crawler – Dockerfile.tor
 # ======================================================================
 #
 #   Project: Finja - Twitch Interactivity Suite
-#   Module:  finja-web-crawler / tor-proxy
+#   Module:  finja-web-crawler
 #   Author:  J. Apps (JohnV2002 / Sodakiller1)
-#   Version: 2.2.0
+#   Version: 3.0.0
 #
-# ----------------------------------------------------------------------
+#   Description: A Tor client for the search service next to it.
 #
-#   Copyright (c) 2026 J. Apps
-#   Licensed under the MIT License
+#   New in v3.0.0: digest-pinned base image; Tor's messages also go to a
+#   small file in memory, so that the healthcheck knows when Tor is ready.
 #
-# ----------------------------------------------------------------------
-#
-#   Description:
-#     Minimal Alpine-based Tor SOCKS5 proxy sidecar container.
-#     Replaces the previous third-party "dperson/torproxy" image
-#     with a self-built, lightweight alternative for full control
-#     over the Tor configuration and faster startup.
-#
-#   Configuration:
-#     The container loads its Tor settings from a local "torrc" file
-#     that is copied into the image at build time. See the torrc
-#     file in this repository for all available options.
-#
-#   ✨ New in 2.0.0:
-#     • Replaced dperson/torproxy with custom Alpine + Tor build
-#     • Custom torrc config for full control over Tor behaviour
-#     • Runs as unprivileged "tor" user (security hardened)
-#     • Minimal image size (~15 MB)
-#
+#   Copyright (c) 2026 J. Apps – Licensed under the MIT License.
 # ======================================================================
 
-FROM alpine:3.24
+ARG BASE_IMAGE=alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+FROM ${BASE_IMAGE}
 
 RUN apk add --no-cache tor
 

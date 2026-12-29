@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-instagram / core / exceptions.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.2.0
+Version: 2.0.0
 Description: Structured Finja Instagram errors in the shared FINJA namespace (module finja-instagram);
     the codes are reserved in the ecosystem ledger and in Finja V2's ledger.
 New in v1.2.0: First version: FINJA-105, FINJA-517, FINJA-518, FINJA-519 and the shared FINJA-512.
@@ -14,6 +14,11 @@ import traceback
 from typing import Any, Optional
 
 CODE_PREFIX = "FINJA"
+
+
+def set_code_prefix(prefix: str) -> None:
+    global CODE_PREFIX
+    CODE_PREFIX = (prefix or "APP").strip().upper()
 
 
 class AppError(Exception):

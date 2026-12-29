@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.0",
+  "service": "finja-instagram",
+  "keys": {
+    "provider": "openbao",
+    "bao_path": "comm/finja-instagram",
+    "env_prefix": "JCOMM_KEY_"
+  },
+  "replay_window_seconds": 60,
+  "listen": [
+    {
+      "port": 8061,
+      "scope": "loopback"
+    }
+  ],
+  "serves": [
+    {
+      "action": "instagram.status.v1",
+      "method": "GET",
+      "path": "/status",
+      "schema": null,
+      "params_schema": null,
+      "max_bytes": 0,
+      "callers": [
+        "finja-nerven-zentrale-v3"
+      ],
+      "transport": "tls",
+      "state_changing": false,
+      "port": 8061
+    },
+    {
+      "action": "instagram.wakeup.v1",
+      "method": "POST",
+      "path": "/wakeup",
+      "schema": null,
+      "params_schema": null,
+      "max_bytes": 0,
+      "callers": [
+        "finja-nerven-zentrale-v3"
+      ],
+      "transport": "tls",
+      "state_changing": true,
+      "port": 8061
+    },
+    {
+      "action": "instagram.scroll.v1",
+      "method": "POST",
+      "path": "/scroll",
+      "schema": null,
+      "params_schema": null,
+      "max_bytes": 0,
+      "callers": [
+        "finja-nerven-zentrale-v3"
+      ],
+      "transport": "tls",
+      "state_changing": true,
+      "port": 8061
+    },
+    {
+      "action": "instagram.sleep.v1",
+      "method": "POST",
+      "path": "/sleep",
+      "schema": null,
+      "params_schema": null,
+      "max_bytes": 0,
+      "callers": [
+        "finja-nerven-zentrale-v3"
+      ],
+      "transport": "tls",
+      "state_changing": true,
+      "port": 8061
+    },
+    {
+      "action": "diagnostics.probe.v1",
+      "method": "GET",
+      "path": "/diagnostics/probe",
+      "schema": null,
+      "params_schema": null,
+      "max_bytes": 0,
+      "callers": [
+        "flare"
+      ],
+      "transport": "tls",
+      "state_changing": false,
+      "port": 8061
+    }
+  ],
+  "calls": [
+    {
+      "service": "analytics-collector",
+      "action": "analytics.ingest.v1",
+      "endpoint_env": "ANALYTICS_ENDPOINT",
+      "on_down": "fail_open",
+      "reason": "Telemetry is optional for Instagram."
+    }
+  ],
+  "exceptions": [],
+  "scan_exclude": []
+}

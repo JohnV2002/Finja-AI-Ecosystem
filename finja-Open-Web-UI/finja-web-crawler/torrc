@@ -1,4 +1,22 @@
+# ======================================================================
+#          Finja Web Crawler – torrc
+# ======================================================================
+#
+#   Project: Finja - Twitch Interactivity Suite
+#   Module:  finja-web-crawler
+#   Author:  J. Apps (JohnV2002 / Sodakiller1)
+#   Version: 3.0.0
+#
+#   Description: Client only. Port 9050 is reachable from the compose
+#   network "tor" and is never published.
+#
+#   New in v3.0.0: second log file for the healthcheck.
+#
+#   Copyright (c) 2026 J. Apps – Licensed under the MIT License.
+# ======================================================================
+
 SocksPort 0.0.0.0:9050
 Log notice stdout
+Log notice file /tmp/tor.log
 DataDirectory /var/lib/tor
 ClientOnly 1

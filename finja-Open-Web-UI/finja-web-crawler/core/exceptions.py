@@ -2,11 +2,12 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-web-crawler / core / exceptions.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 2.2.0
+Version: 3.0.0
 Description: Structured FINJA errors of the web crawler (module finja-web-crawler).
+New in v3.0.0: FINJA-544 settings from OpenBao; FINJA-532 (starting crawl containers) is retired.
 New in v2.2.0: First version: FINJA-531 search backend (logged only), FINJA-532 crawl worker
     spawn, FINJA-533 unexpected request, FINJA-534 diagnostics probe, shared FINJA-512.
-Copyright (c) 2026 J. Apps. Licensed under the Apache License 2.0.
+Copyright (c) 2026 J. Apps. Licensed under the MIT License.
 
 Structured errors used locally by finja-web-crawler.
 
@@ -65,15 +66,8 @@ class AppError(Exception):
 # Ledger-reserved: do not reuse this number under prefix FINJA
 class SearchBackendError(AppError):
     code_num = 531
-    to_inbox = False  # DuckDuckGo/Tor/Google trouble is external: logged with its code, not sent to Flare
-    def __init__(self, message: str = 'A search backend (DuckDuckGo or the Google fallback) failed.', **kw):
-        super().__init__(message, module=kw.pop('module', 'finja-web-crawler'), **kw)
-
-# --- FINJA-532 [tool] owner=finja-web-crawler module=finja-web-crawler ---
-# Ledger-reserved: do not reuse this number under prefix FINJA
-class CrawlSpawnError(AppError):
-    code_num = 532
-    def __init__(self, message: str = 'Starting or reaching a short-lived crawl worker failed.', **kw):
+    to_inbox = False  # trouble with Tor or a site is external: logged with its code, not sent to Flare
+    def __init__(self, message: str = 'A source could not be asked through Tor.', **kw):
         super().__init__(message, module=kw.pop('module', 'finja-web-crawler'), **kw)
 
 # --- FINJA-533 [tool] owner=finja-web-crawler module=finja-web-crawler ---
@@ -100,3 +94,10 @@ class AnalyticsDeliveryError(AppError):
 
     def __init__(self, message: str = "Analytics events could not be delivered.", **kw):
         super().__init__(message, module=kw.pop("module", "finja-web-crawler"), **kw)
+
+# --- FINJA-544 [tool] owner=finja-web-crawler module=finja-web-crawler ---
+# Ledger-reserved: do not reuse this number under prefix FINJA
+class CrawlerSettingsError(AppError):
+    code_num = 544
+    def __init__(self, message: str = 'The web crawler settings could not be read from OpenBao.', **kw):
+        super().__init__(message, module=kw.pop('module', 'finja-web-crawler'), **kw)

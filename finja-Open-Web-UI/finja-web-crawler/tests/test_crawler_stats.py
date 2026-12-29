@@ -2,11 +2,11 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-web-crawler / tests / test_crawler_stats.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 2.2.0
+Version: 3.0.0
 Description: Unit tests for the research statistics: plain unittest classes without heavy
     imports, so Flare's offline sandbox (unittest discovery) can run them next to crawler_stats.py.
 New in v2.2.0: First version.
-Copyright (c) 2026 J. Apps. Licensed under the Apache License 2.0.
+Copyright (c) 2026 J. Apps. Licensed under the MIT License.
 """
 
 from __future__ import annotations

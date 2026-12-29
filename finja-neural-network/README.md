@@ -16,7 +16,7 @@ This repository is part of the **Finja AI Ecosystem**. Other modules live in sib
 | :--- | :--- |
 | [`finja-Open-Web-UI/finja-Memory`](../finja-Open-Web-UI/finja-Memory) | External memory server for the Adaptive Memory OpenWebUI plugin |
 | [`finja-Open-Web-UI`](../finja-Open-Web-UI) | OpenWebUI plugins and configurations |
-| [`finja-Open-Web-UI/finja-web-crawler`](../finja-Open-Web-UI/finja-web-crawler) | Docker-based web crawler with bearer auth |
+| [`finja-Open-Web-UI/finja-web-crawler`](../finja-Open-Web-UI/finja-web-crawler) | Search service (up to v2.2.0 with bearer auth, since v3.0.0 only for signed requests of Finja V3) |
 | [`finja-music-docker-spotify`](../Finja-music/finja-music-docker-spotify) | Spotify Docker integration (shuffle, skip, pause, queue) |
 | [`finja-stable-diffusion`](../finja-Open-Web-UI/finja-stable-diffusion) | Local image generation (alternative to OpenRouter) |
 | [`finja-neural-network`](./) | This repo — the main AI brain, dashboard, and companion stack |

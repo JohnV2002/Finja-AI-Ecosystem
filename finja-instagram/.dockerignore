@@ -1,38 +1,29 @@
 # Project: Finja - Twitch Interactivity Suite
 # Module: finja-instagram / .dockerignore
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 1.2.0
-# Description: Keeps secrets, tests and tooling state out of the image.
-# New in v1.2.0: Tests, contracts and tool state stay out (analytics_contract.json stays in:
-#   the sender reads it).
+# Version: 2.0.0
+# Description: Keeps secrets, tests and tooling out of the build context. The Dockerfile copies
+#   only the files it names; this is the second line of defence.
+# New in v2.0.0: Shorter, since nothing is copied as a whole any more.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.
-
+.env
+*.env
+private/
+*cookies*
+tests/
+test_*.py
+pytest.ini
+contracts/
+.error_contract/
+.github_contract/
 __pycache__/
 *.pyc
-*.pyo
+.pytest_cache/
 .venv/
 venv/
 .git/
 .gitignore
-screenshots/
 *.md
-
-# Local launcher and prototype (not needed in container)
-autopilot.py
-startbrowser.py
-
-# Sensitive files — never include in Docker image!
-private/
-www.instagram.com_cookies.json
-www.instagram.com_cookies.txt
-*.example
-.env
-
-# Tests and contract tooling (not needed in the container)
-tests/
-test_*.py
-pytest.ini
-.pytest_cache/
-contracts/
-.error_contract/
-.github_contract/
+.coverage
+coverage.xml
+htmlcov/

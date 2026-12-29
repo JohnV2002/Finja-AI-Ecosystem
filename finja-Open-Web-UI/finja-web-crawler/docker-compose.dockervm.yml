@@ -1,0 +1,32 @@
+# ======================================================================
+#          Finja Web Crawler – Docker Compose (workload VM override)
+# ======================================================================
+#
+#   Project: Finja - Twitch Interactivity Suite
+#   Module:  finja-web-crawler
+#   Author:  J. Apps (JohnV2002 / Sodakiller1)
+#   Version: 3.0.0
+#
+#   The service signs in to OpenBao itself. The files address, ca.crt,
+#   collector-ca.crt, collector-route.yml, role_id and secret_id live in
+#   ~/.config/finja-web-crawler-bao. With userns-remap the container's user
+#   is a stranger on the host, so the files are readable for others; the
+#   folders above (home and .config, both 0700) keep every other account out.
+#
+#   New in v3.0.0: First version.
+#
+#   Copyright (c) 2026 J. Apps – Licensed under the MIT License.
+# ======================================================================
+
+services:
+  web-crawler:
+    extends:
+      file: ../.config/finja-web-crawler-bao/collector-route.yml
+      service: collector-route
+    volumes:
+      - type: bind
+        source: ../.config/finja-web-crawler-bao
+        target: /run/secrets/finja-web-crawler
+        read_only: true
+        bind:
+          create_host_path: false

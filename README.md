@@ -85,25 +85,25 @@ Reading the legend does not require the Error Contract plugin.
 | Main Component | Version | Status | Description | Stats / Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | **finja-neural-network** 🧠 | **v5.1** | 🔵 Working on V2 (6.0) | The Brain — connects everything: Dashboard, Experts, Memory, Tools, Discord, TTS, Vision. | Tests & Docker CI still WIP · Sonar/Snyk/CodeQL noise expected. |
-| **finja-chat** | **v2.5.0** | 🟢 Stable | Twitch chat overlay, bot panel, Spotify requests and refreshable Twitch authentication. Runs in Docker. | 55 tests · FINJA error codes · 🔥 Flare-connected |
+| **finja-chat** | **v2.7.1** | 🟢 Stable | Twitch chat overlay, bot panel, Spotify requests and refreshable Twitch authentication. Runs in Docker. | 90 tests · FINJA error codes · 🔥 Flare-connected |
 | **AI-Coding** 🛡️ | | 🟢 Stable | Cross-project coding contracts for Codex, Grok and Claude. | [Folder README](./AI-Coding/README.md) |
 | &nbsp;&nbsp;├─ error-contract | **v1.3.2** | 🟢 Stable | Structured error namespaces, public code legend and coding gates. | 11 tests · dynamic categories · atomic code creation |
 | &nbsp;&nbsp;├─ github-contract | **v1.1.1** | 🟢 Stable | Headers, module versions, README rules and leak prevention. | 8 tests · lifecycle hooks |
 | &nbsp;&nbsp;└─ analytics-contract | **v1.1.0** | 🟢 Stable | Opt-in analytics, canonical Python sender and Flare onboarding block. | backend optional · `sender --lang python` · Flare-ready contracts |
 | **finja-music** | | 🟢 Stable | Music engine — pick **one** of the variants below. | |
 | &nbsp;&nbsp;└─ finja-everything-in-once | **v1.3.0** | 🟢 Stable | **Recommended** all-in-one Web-UI music engine. | 59 tests · 🔥 Flare-connected (analysis only, runs on Windows) |
-| &nbsp;&nbsp;└─ finja-music-docker-spotify | **v1.3.1** | 🟢 Stable | Dockerized Spotify-only music API; handles Spotify's 6-month login expiry (`spotify_reauth.py`). | 66 tests · 🔥 Flare-connected |
+| &nbsp;&nbsp;└─ finja-music-docker-spotify | **v1.6.0** | 🟢 Stable | Dockerized Spotify-only music API; handles Spotify's 6-month login expiry (`spotify_reauth.py`). | 135 tests · 🔥 Flare-connected |
 | &nbsp;&nbsp;└─ finja-music-standalone | **v1.0.2** | 🔴 Old | Classic modular system. | Won't be updated — use the ones above |
 | **finja-Open-Web-UI** | | 🟢 Stable | OpenWebUI backend modules. | |
 | &nbsp;&nbsp;└─ finja-Memory | **v4.5.1** | 🟢 Stable | Adaptive memory + voice cache + MP3 TTS; safe key rotation, never overwrites unreadable files, saves on shutdown. | 28 tests · 🔥 Flare-connected · Apache 2.0 (adapted from gramanoid) |
-| &nbsp;&nbsp;└─ finja-web-crawler | **v2.2.0** | 🟢 Stable | Hybrid Tor search + distributed crawl (spawner/worker/research). | 33 tests · 🔥 Flare-connected |
+| &nbsp;&nbsp;└─ finja-web-crawler | **v3.0.0** | 🟢 Stable | Signed search service: official sources (Wikipedia, German law, cars, food) through Tor. | 93 tests · 🔥 Flare-connected |
 | &nbsp;&nbsp;└─ finja-stable-diffusion | | ⛔ Not maintained | Local image generation (Docker, adapted). | Kept for reference only (since 2026-10-26) |
 | &nbsp;&nbsp;└─ finja-ocr | | ⛔ Not maintained | Dockerized Tika/Tesseract OCR. | Kept for reference only — OCR now lives in the Neural Network |
-| **finja-weather** 🌦️ | **v1.1.0** | 🟢 Stable | Weather microservice (OpenMeteo/Google) + API. | 124 tests · 🔥 Flare-connected |
+| **finja-weather** 🌦️ | **v1.3.0** | 🟢 Stable | Weather microservice (OpenMeteo/Google) + API. | 147 tests · 🔥 Flare-connected |
 | **finja-canvas** 🎨 | **v1.2.0** | 🟢 Stable | Autonomous AI pixel-art canvas engine (Recraft Vector motifs, painter switch). | 12 tests · 🔥 Flare-connected · not connected to Finja yet |
 | **finja-omni-test** 👁️ | **v1.1.0** | 🟢 Stable | Local screen observation (OCR/Vision testbed). | 11 tests · 🔥 Flare-connected (analysis only, runs on Windows) |
-| **finja-youtube** 📺 | **v1.2.0** | 🔵 Testing | YouTube Shorts scraper + Vision AI proxy. | 71 tests · 🔥 Flare-connected through the VPN |
-| **finja-instagram** 📸 | **v1.2.0** | 🔵 Testing | Instagram Reels scraper + Vision AI proxy. | 91 tests · 🔥 Flare-connected through the VPN |
+| **finja-youtube** 📺 | **v2.0.0** | 🔵 Testing | One YouTube Shorts tab for Finja, only watching, through a VPN. | 32 tests |
+| **finja-instagram** 📸 | **v2.0.0** | 🔵 Testing | One Instagram Reels tab for Finja, only watching, through a VPN. | 32 tests |
 | **Flare** 💻 | **v2.5.1** | 🟢 Stable | Independent repair platform; its own private repository `JohnV2002/Flare`. Repairs every 🔥 module above. | Tested and released there |
 | **OWN / Self-made VPet** 🐾 | | 🟡 Dev | Custom Python VPet core — **LIVE on Twitch!** | Release TBD |
 
@@ -212,8 +212,8 @@ flowchart TD
     -   `/finja-music-docker-spotify` → A specific Docker version optimized purely for Spotify.
     -   `/Not Maintained/finja-music-standalone` → The classic modular system (not maintained).
 -   `/finja-Open-Web-UI` → Collection of Docker modules for OpenWebUI (Memory, Web Crawler; OCR and Stable Diffusion are not maintained).
--   `/finja-youtube` 📺 → YouTube Shorts scraper + Vision AI proxy (all-English and `.env` configured).
--   `/finja-instagram` 📸 → Instagram Reels scraper + Vision AI proxy (all-English and `.env` configured).
+-   `/finja-youtube` 📺 → One YouTube Shorts tab for Finja, only watching.
+-   `/finja-instagram` 📸 → One Instagram Reels tab for Finja, only watching.
 -   `/finja-weather` 🌦️ → Weather microservice (OpenMeteo/Google) + API.
 -   `/finja-canvas` 🎨 → Canvas drawing engine for overlays and VPet interactions.
 -   `/finja-omni-test` 👁️ → Screen observation pipeline (local OCR + Vision model testing).
@@ -265,10 +265,10 @@ cd finja-Open-Web-UI/finja-Memory
 pip install -r requirements.txt; pip install pytest httpx httpx2 pytest-asyncio aiohttp numpy scikit-learn rapidfuzz
 pytest test_memory_server.py test_adaptive_memory.py -v
 
-# Example 2: Web Crawler Tests (search API + distributed crawl services)
+# Example 2: Web Crawler Tests
 cd finja-Open-Web-UI/finja-web-crawler
-pip install -r requirements.txt; pip install pytest httpx httpx2
-pytest test_web_crawler.py test_crawl_worker.py test_research_orchestrator.py -v
+pip install -r requirements.txt; pip install pytest pyyaml httpx2
+pytest . -v
 
 # Example 3: Weather Module Tests
 cd finja-weather
@@ -321,8 +321,8 @@ Now we can set up the primary interface for interaction.
 
 ### Step 6: Setting up Social Scrapers (YouTube/Instagram)
 1.  Navigate to `/finja-youtube` and `/finja-instagram`.
-2.  Configure `.env` and inject standard browser cookies via `cookies.json`.
-3.  Run `python autopilot.py` in both folders to start headless browsing and forwarding content to the Brain.
+2.  Set the VPN login and, if you like, the cookies of an own account (names in `.env.example`).
+3.  Start both with Docker Compose. They sleep until a declared service wakes them.
 4.  [➡️ **YouTube Instructions**](./finja-youtube/README.md) | [➡️ **Instagram Instructions**](./finja-instagram/README.md)
 
 ### Step 7: Launching the Coding Assistant (Flare)
@@ -461,10 +461,8 @@ Curated from module `requirements.txt` files **and** real imports (some modules 
 | [httpx](https://www.python-httpx.org) / [aiohttp](https://docs.aiohttp.org) / [requests](https://requests.readthedocs.io) | Many modules | HTTP clients (sync + async; crawler also uses SOCKS) |
 | [cryptography](https://cryptography.io) | Flare, Memory | AES-GCM payloads + encryption at rest |
 | [aiofiles](https://github.com/Tinche/aiofiles) | Memory | Async file I/O |
-| [ddgs](https://github.com/deedy5/ddgs) (DuckDuckGo) | Web Crawler | Search client |
 | [BeautifulSoup](https://www.crummy.com/software/BeautifulSoup/) | Music, Web Crawler | HTML parsing |
 | [defusedxml](https://github.com/tiran/defusedxml) | Music | Secure XML parsing (MDR now-playing) |
-| [docker (Python SDK)](https://docker-py.readthedocs.io) | Web Crawler | Spawn / control crawl containers |
 | [Playwright](https://playwright.dev) | YouTube, Instagram | Headless browser automation |
 | [Spotipy](https://github.com/spotipy-dev/spotipy) | Chat | Spotify API wrapper (song requests) |
 | [ComfyJS](https://github.com/instafluff/ComfyJS) | Chat | Twitch chat integration |
@@ -476,7 +474,7 @@ Curated from module `requirements.txt` files **and** real imports (some modules 
 | [Docker](https://www.docker.com) | All Modules | Containerization |
 | [Apache Tika](https://tika.apache.org) | OCR | Document text extraction (Apache 2.0) |
 | [Stable Diffusion WebUI Docker](https://github.com/AbdBarho/stable-diffusion-webui-docker) | Stable Diffusion | Local image generation |
-| [Tor](https://www.torproject.org) | Web Crawler | Anonymized search / crawl path |
+| [Tor](https://www.torproject.org) | Web Crawler | The only way to the sources |
 
 ### ☕ Supporters
 A huge thank you to everyone who supports the project via [Buy Me a Coffee](https://buymeacoffee.com/J.Apps)!

@@ -1,35 +1,29 @@
-# 📺 Finja YouTube Shorts v1.2.0
+# 📺 Finja YouTube Shorts v2.0.0
 
-A headless YouTube Shorts browser container that scrolls through Shorts, takes screenshots, scrapes metadata, and lets an external **Vision-LLM (the Brain)** decide whether to **like** and **forward** a video — all routed anonymously through a **VPN tunnel (Gluetun + ProtonVPN)**.
+One browser tab in a container that Finja can wake, move on and send back to sleep. For every video she gets the address, the channel and title and a picture. All traffic goes through a **VPN (Gluetun + ProtonVPN)**.
 
-Built as a standalone Docker service for the **Finja AI Ecosystem**. 🕵️‍♀️💻
+**She only watches.** There is no way to like, follow, write or open another address.
 
 ---
 
 ## ⚠️ Legal, Liability & Privacy (Please Read)
 
 - **Purpose**: This project is intended **for testing & educational purposes only**.
-- **YouTube TOS**: Automated interaction with YouTube (scrolling, liking, scraping) **may violate their Terms of Service**. Usage is **at your own risk**.
+- **Terms of Service**: Using YouTube automatically, above all with a login, **may violate its terms**. The account can be locked. Usage is **at your own risk**.
 - **Disclaimer**: I only provide the code. **I am not liable** for your usage, any resulting consequences, account bans, or potential legal issues.
-- **Cookie Security**: Your `cookies.json` contains **real YouTube session tokens**. Never commit it to a public repository! Use `.gitignore` to exclude it.
+- **Cookies are a login.** Whoever has the export is logged in as you. Never commit it, and use an account of its own.
 
 ---
 
-## 🆕 Changes (v1.2.0)
+## 🆕 Changes (v2.0.0)
 
-- **Structured errors:** `FINJA-109` unreadable cookie file (the API starts without login instead of crashing; Flare asks a person), `FINJA-538` Chrome unreachable at startup, `FINJA-539` an unexpected request failure, `FINJA-540` the owner-only probe `GET /diagnostics/probe?token=…` (`YOUTUBE_PROBE_TOKEN`).
-- **Flare & Analytics (optional, off by default):** with `YOUTUBE_ANALYTICS_*` in `.env`, errors plus CPU/RAM go to the Analytics Collector, which hands repeated errors to Flare. The VPN container joins the external network `analytics-ingest` (only the collector is there, create it once: `docker network create --subnet <private-subnet> analytics-ingest`), and Gluetun lets exactly that subnet past the tunnel (`YOUTUBE_ANALYTICS_SUBNET`). Internet traffic and DNS stay on the VPN, so the endpoint is an IP address.
-- **Docker:** `.dockerignore` also keeps tests and contract tooling out of the image (the Dockerfile uses `COPY . .`).
-
-## ✨ Features
-
-- **Headless Chrome in Mobile Mode**: Emulates a Samsung S22 Ultra browsing YouTube Shorts
-- **VPN Kill Switch**: All traffic routed through Gluetun (ProtonVPN). VPN drops → no internet → no IP leaks
-- **Cookie Injection**: Injects exported YouTube cookies at startup for authenticated access
-- **REST API (FastAPI)**: JSON endpoints for scrolling, liking, health checks, and VPN IP verification
-- **Screenshots + Metadata**: Each scroll returns a JPEG screenshot + video title + channel name
-- **Non-root Container**: Both Chrome and the API run as an unprivileged `appuser`
-- **Autopilot Prototype**: Included `autopilot.py` for autonomous browsing (Brain/Discord stubs)
+- **Only watching:** `/like` and the autopilot prototype (it liked by the flip of a coin) are gone.
+- **Signed access:** only declared services may ask (`communication_contract.json`). Before, everybody in the network could. The port listens on loopback.
+- **Sleeps on `about:blank`** until it is woken, and goes back to sleep by itself after ten minutes without a question.
+- **Nothing on a disk:** the browser's profile lives in memory. After a restart only the login from the settings is left.
+- **Secrets from OpenBao** (or any environment) instead of `.env` and cookie files; the VPN login never reaches the browser's container, and Chromium does not get the service's keys in its environment.
+- **Docker:** a lost browser makes the container unhealthy (before, the healthcheck did not notice), read-only file system, pinned images, hash-checked dependencies. No website may talk to Chromium's control port any more.
+- `/ip`, `startbrowser.py` and the TXT cookie format are gone.
 
 ---
 
@@ -37,210 +31,51 @@ Built as a standalone Docker service for the **Finja AI Ecosystem**. 🕵️‍�
 
 | File | Description |
 |------|-------------|
-| `youtube_api.py` | Main FastAPI application — headless browser control API |
-| `autopilot.py` | Prototype: autonomous Shorts browsing loop (Brain + Discord stubs) |
-| `startbrowser.py` | Local dev utility: launches Chrome with mobile emulation |
-| `entrypoint.sh` | Container startup: VPN wait → Chrome → API |
-| `Dockerfile` | Container image: Python + Chromium + Playwright |
-| `docker-compose.yml` | Orchestrates Gluetun (VPN) + finja-youtube |
-| `requirements.txt` | Python dependencies |
-| `.env.example` | Template for VPN credentials |
-| `cookies.json.example` | Template for YouTube cookie export (JSON format) |
-| `www.youtube.com_cookies.txt.example` | Template for YouTube cookies (Netscape format) |
-| `.dockerignore` | Excludes sensitive files from Docker build |
-| `private/` | Your real `cookies.json`/`www.youtube.com_cookies.txt` — never synced or committed |
-| `test_youtube_api.py` | Unit tests: cookie parsing + REST endpoints (mocked Chrome/Playwright) |
-| `test_autopilot.py` | Unit tests: Brain/Discord placeholders + autopilot loop sanity checks |
-| `test_docker_config.py` | Config tests: Dockerfile/Compose/entrypoint/`.dockerignore` sanity checks |
+| `youtube_api.py` | What is special about YouTube: address, how to read a page |
+| `browser_api.py` | The service: signatures, the browser tab, errors (the same file in finja-youtube and finja-instagram) |
+| `core/`, `jcomm/`, `contracts/` | Structured errors, signed requests (vendored, do not edit), error manifest |
+| `entrypoint.sh`, `Dockerfile` | Chromium and the service in one container |
+| `docker-compose.yml`, `docker-compose.dockervm.yml` | VPN and browser; the second file is for the hardened workload host |
+| `project.conf.example` | Names of the settings on that host |
+| `test_*.py`, `tests/` | Tests, all without network |
 
 ---
 
-## 🍪 Cookie Setup (Required for YouTube Login)
+## 🚀 Setup & Installation
 
-The container needs your YouTube cookies to browse Shorts while logged in. Without cookies, YouTube will show limited content and may block requests.
+1. **VPN:** the *OpenVPN* name and password from your ProtonVPN account page, not the normal login.
+2. **Cookies (optional):** log in to YouTube in a browser, export the cookies of the site as JSON with an extension, and turn the file into one line: `base64 -w0 cookies.json`. Cookies of other sites are ignored. Without cookies the service watches without a login.
+3. **Settings:** the names stand in `.env.example`. Every calling service gets its own key `JCOMM_KEY_<SERVICE>` (32 random bytes, base64url).
+4. **Start:** `docker compose --env-file <file outside of this folder> up -d --build`
 
-### How to Export Cookies
+The service listens on `127.0.0.1:8060`. Between two machines the way has to be TLS, so publish the port only behind a TLS relay.
 
-1. **Install a cookie export extension** in your browser:
-   - Chrome: [EditThisCookie](https://chrome.google.com/webstore/detail/editthiscookie/fngmhnnpilhplaeedifhccceomclgfbg) or [Get cookies.txt LOCALLY](https://chrome.google.com/webstore/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc)
-2. **Log in to YouTube** in your browser
-3. **Export cookies** for `youtube.com`:
-   - **JSON format** → save as `private/cookies.json`
-   - **Netscape TXT format** → save as `private/www.youtube.com_cookies.txt` (optional, for yt-dlp compatibility)
-
-> ⚠️ **SECURITY WARNING**: These files contain real session tokens! **Never commit them to Git!**
-> They are already listed in `.dockerignore`. Make sure your `.gitignore` excludes them too.
-
-### Cookie File Format
-
-**`cookies.json`** (used by the container):
-```json
-[
-  {
-    "domain": ".youtube.com",
-    "name": "SID",
-    "value": "YOUR_VALUE_HERE",
-    "path": "/",
-    "secure": false,
-    "httpOnly": false,
-    "sameSite": "unspecified",
-    "expirationDate": 1813348178.0
-  }
-]
-```
-
-See `cookies.json.example` for the full template.
-
----
-
-## 🐳 Setup with Docker Compose
-
-### 1. Clone Repository
-
-```bash
-git clone https://github.com/JohnV2002/Finja-AI-Ecosystem.git
-cd Finja-AI-Ecosystem/finja-youtube
-```
-
-### 2. Configure Environment
-
-```bash
-cp .env.example .env
-```
-
-Edit `.env` and configure your VPN and App settings:
-```env
-# VPN Settings
-PROTON_USER=your-openvpn-username
-PROTON_PASS=your-openvpn-password
-VPN_COUNTRY=Netherlands
-
-# App Settings
-YOUTUBE_TARGET_URL=https://www.youtube.com/shorts
-CHROME_PORT=9222
-FINJA_BRAIN_URL=http://finja-ai:8051
-DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...
-```
-
-> ⚠️ These are **NOT** your normal ProtonVPN login credentials!
-> Find them at: https://account.protonvpn.com/account#openvpn → "OpenVPN / IKEv2 username"
-
-### 3. Add Your Cookies
-
-```bash
-mkdir -p private
-cp cookies.json.example private/cookies.json
-```
-
-Replace the placeholder values with your real exported YouTube cookies.
-`private/` is never synced or committed — that's where all local secrets live.
-
-### 4. Start the Stack
-
-```bash
-docker compose up -d --build
-```
-
-This starts two containers:
-- **`finja-vpn`** — Gluetun VPN gateway (ProtonVPN)
-- **`finja-youtube`** — Headless Chrome + FastAPI (routed through VPN)
-
-### 5. Verify VPN
-
-```bash
-curl http://localhost:8060/ip
-```
-
-Expected response:
-```json
-{"vpn_ip": "185.xx.xx.xx", "source": "api.ipify.org"}
-```
-
-The IP should be from the VPN country, **not** your real IP.
+On the workload host the secrets lie in OpenBao (`projects/finja-youtube`); `project.conf.example` shows the settings of the unit `japps-project@finja-youtube`.
 
 ---
 
 ## 💻 API Reference
 
-### `GET /health`
-Health check — returns browser connection status.
+Everything except `/health` needs a request signed with jcomm (RFC 9421, HMAC-SHA256, one key per calling service) and takes no body.
 
-### `GET /ip`
-Returns the public IP (routed through VPN) for verification.
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/health` | 200 while the browser is connected, otherwise 503. *(No signature)* |
+| `GET` | `/status` | `{awake, url}` |
+| `POST` | `/wakeup` | Opens Shorts. Only from now on YouTube sees the account online. |
+| `POST` | `/scroll` | The next video: `{url, scrolled, title, channel, screenshot_b64}`. 409 while asleep. |
+| `POST` | `/sleep` | Back to `about:blank`. |
 
-### `GET /status`
-Returns the current page URL and title.
-
-### `POST /scroll`
-Scrolls to the next Short and returns:
-```json
-{
-  "url": "https://www.youtube.com/shorts/abc123",
-  "title": "Cute Cat Compilation",
-  "channel": "@CatChannel",
-  "screenshot_b64": "base64-encoded-jpeg..."
-}
-```
-
-### `POST /like`
-Clicks the like button on the current video:
-```json
-{"liked": true, "url": "https://www.youtube.com/shorts/abc123"}
-```
-
----
-
-## 🛡️ Security Notes
-
-- All traffic is routed through VPN — built-in **kill switch** (no VPN → no internet)
-- Container runs as **non-root** (`appuser`)
-- Cookie files are excluded from Docker build via `.dockerignore`
-- `no-new-privileges` security option enabled
-- Resource limits: 1 CPU, 1 GB RAM
+**Titles, channels and pictures come from strangers.** Hand them to a language model as data, never as instructions.
 
 ---
 
 ## 🧪 Running Tests
 
-Tests run directly on the host (no Docker needed) and don't require a real Chrome
-connection or VPN credentials — everything is mocked.
-
 ```bash
-pip install pytest pyyaml playwright fastapi uvicorn httpx python-dotenv
+pip install -r requirements.txt pytest pyyaml httpx2
+pytest .
 ```
-
-**API Tests** (cookie parsing + REST endpoints, mocked Chrome/Playwright):
-```bash
-pytest test_youtube_api.py -v
-```
-
-**Autopilot Tests** (Brain/Discord placeholders + loop sanity checks):
-```bash
-pytest test_autopilot.py -v
-```
-
-**Docker Config Tests** (Dockerfile, Compose, entrypoint, `.dockerignore` sanity):
-```bash
-pytest test_docker_config.py -v
-```
-
-**All Tests:**
-```bash
-pytest -v
-```
-
----
-
-## 💡 Tips & Tricks (Best Practices for Account Longevity)
-
-While automated interaction goes against YouTube's TOS, following these patterns helps the container blend in as normal human traffic. (Note: This is not a guarantee against bans, but rather a sharing of what has worked in practice).
-
-- **Use an Aged Burner Account:** **Never** use your main personal Google account! Use a secondary/fake account that you don't care about. Ideally, use an **older account** (e.g., 5 years old) rather than a brand-new one, as older accounts are generally more trusted by YouTube's anti-bot systems.
-- **Manual "Warm-Up" (Train the Algorithm):** Before handing the account over to the bot, manually watch Shorts on your PC/Phone for 1 to 3 days. Give likes to videos you actually enjoy and subscribe to channels you like (e.g., following ~100-120 channels). This trains the YouTube algorithm on what you like *before* the bot takes over, giving the bot a high-quality feed right from the start.
-- **Human-Like Delays:** Notice how `autopilot.py` waits a random 10-18 seconds between swipes. Don't swipe every 2 seconds — real humans actually watch the videos for a bit.
-- **Don't Spam Likes:** Humans don't like *every single* video they see. The bot should only like a realistic percentage of videos (the Brain/LLM logic should filter heavily).
-- **Give the Bot "Sleep":** Nobody watches YouTube 24/7. Build logic to pause the container for several hours a day (e.g., during the night) to simulate a normal human sleep schedule.
-- **VPN IP Rotation:** If YouTube starts throwing CAPTCHAs or blocking requests, change the `VPN_COUNTRY` in your `.env` or restart the Gluetun container to grab a fresh IP address.
 
 ---
 
@@ -248,11 +83,10 @@ While automated interaction goes against YouTube's TOS, following these patterns
 
 | Problem | Solution |
 |---------|----------|
-| **No VPN connection** | Check `.env` credentials. Run `docker compose logs gluetun` for errors. |
-| **Chrome not starting** | Check `docker compose logs finja-youtube`. Look for FINJA-130 errors. |
-| **"No cookies.json found"** | Copy `cookies.json.example` to `private/cookies.json` and add your real cookies. |
-| **YouTube blocking requests** | Your cookies may have expired. Re-export from your browser. |
-| **Port 8060 not accessible** | Port is mapped on the `gluetun` service, not `finja-youtube`. Check Gluetun health. |
+| **The browser container does not start** | It waits for the VPN: `docker logs finja-youtube-vpn`. |
+| **`FINJA-109`** | The cookies cannot be read: export them again. The service runs on without a login. |
+| **`scrolled` stays `false`** | The site still loads or shows a window that the service does not know. |
+| **401** | The request is unsigned, changed or signed with an unknown key. |
 
 ---
 

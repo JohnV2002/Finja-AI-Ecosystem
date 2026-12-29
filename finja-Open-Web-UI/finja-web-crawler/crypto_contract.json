@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0",
+  "profile": "pq-hybrid-2026",
+  "project": {
+    "id": "finja-web-crawler",
+    "languages": [
+      "python"
+    ]
+  },
+  "data": {
+    "customer_data": true,
+    "stores": [],
+    "operator_secrets": {
+      "signing_keys": "OpenBao KV v2, read only."
+    },
+    "processors": {
+      "wikipedia": "Wikimedia Foundation: receives the search words through Tor, no name, no address.",
+      "rechtsinformationen": "Rechtsinformationen des Bundes and Gesetze im Internet (German federal administration): receive the search words or the section through Tor, no name, no address.",
+      "stack_exchange": "Stack Exchange: receives the search words through Tor, no name, no address.",
+      "open_food_facts": "Open Food Facts: receives the product name or barcode through Tor, no name, no address."
+    }
+  },
+  "keys": {
+    "provider": "openbao",
+    "kek_env_prefix": "JCRYPTO_KEK_",
+    "rotation_days": 90
+  },
+  "secrets": {
+    "source": "openbao",
+    "env_files": []
+  },
+  "exceptions": [],
+  "scan_exclude": []
+}

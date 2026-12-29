@@ -1,0 +1,19 @@
+# ======================================================================
+#          Finja Instagram Reels – Settings of the workload VM
+# ======================================================================
+#
+#   Project: Finja - Twitch Interactivity Suite
+#   Module:  finja-instagram
+#   Author:  J. Apps (JohnV2002 / Sodakiller1)
+#   Version: 2.0.0
+#
+#   Description: /etc/japps/projects/finja-instagram.conf, names only.
+#
+#   New in v2.0.0: First version.
+#
+#   Copyright (c) 2026 J. Apps – Licensed under the MIT License.
+# ======================================================================
+
+DIR=/home/<user>/finja-instagram
+COMPOSE_FILES=--env-file /run/japps/finja-instagram/.env -f docker-compose.yml -f docker-compose.dockervm.yml
+COLLECTOR_SUBNET=<address of the collector>/32

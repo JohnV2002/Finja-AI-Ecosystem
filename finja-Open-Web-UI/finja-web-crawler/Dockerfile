@@ -1,61 +1,41 @@
 # ======================================================================
-#          Finja Web Crawler - Dockerfile
+#          Finja Web Crawler – Dockerfile
 # ======================================================================
 #
 #   Project: Finja - Twitch Interactivity Suite
-#   Module: finja-web-crawler
-#   Author: J. Apps (JohnV2002 / Sodakiller1)
-#   Version: 2.2.0
+#   Module:  finja-web-crawler
+#   Author:  J. Apps (JohnV2002 / Sodakiller1)
+#   Version: 3.0.0
 #
-#   New in v2.2.0: ships the shared error reporting (core/, crawler_reporting.py,
-#   analytics_sender.py, analytics_contract.json).
+#   Description: The search service: asks a few official sources through Tor.
+#   No Docker access, no browser, no questions kept.
 #
-# ----------------------------------------------------------------------
+#   New in v3.0.0: one image instead of three; digest-pinned base image,
+#   hash-checked wheels, an unprivileged user and port 8090.
 #
-#   Copyright (c) 2026 J. Apps
-#   Licensed under the MIT License
-#
-# ----------------------------------------------------------------------
-#
-#   ✨ Security & Performance Upgrade:
-#     • Multi-stage build to keep the final image clean and small
-#     • Non-root user for enhanced security (unprivileged container)
-#     • Optimized layer caching by copying requirements.txt first
-#
+#   Copyright (c) 2026 J. Apps – Licensed under the MIT License.
 # ======================================================================
 
-# --- Stage 1: Build Stage ---
-# Same Python tag as runtime — Dependabot may bump both; no hard-coded 3.XX paths.
-FROM python:3.15-alpine AS builder
+ARG BASE_IMAGE=python:3.14-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
+FROM ${BASE_IMAGE}
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
 WORKDIR /app
 
-# Install build dependencies for compiling Python packages if needed
-RUN apk add --no-cache gcc linux-headers musl-dev
+COPY requirements.lock ./
+RUN pip install --no-cache-dir --only-binary=:all: --require-hashes -r requirements.lock \
+    && addgroup --system crawler \
+    && adduser --system --ingroup crawler crawler
 
-# Copy and install Python requirements into a neutral prefix (3.12 / 3.13 / 3.14 safe)
-COPY requirements.txt .
-RUN pip install --upgrade pip && \
-    pip install --no-cache-dir --prefix=/install -r requirements.txt
-
-# --- Stage 2: Final Stage ---
-FROM python:3.15-alpine
-WORKDIR /app
-
-# Create non-root user and set permissions in ONE step (layer optimized)
-RUN addgroup -S appgroup && \
-    adduser -S appuser -G appgroup && \
-    chown -R appuser:appgroup /app
-
-# site-packages + uvicorn (etc.) without hard-coded python3.12 paths
-COPY --from=builder /install /usr/local
-
-# Copy application code
-COPY main.py .
-COPY crawler_reporting.py analytics_sender.py analytics_contract.json ./
+# Application files stay owned by root: the service cannot change its own code.
+COPY search_api.py sources.py crawler_stats.py analytics_sender.py ./
+COPY analytics_contract.json communication_contract.json ./
+COPY contracts/communication ./contracts/communication
 COPY core ./core
+COPY jcomm ./jcomm
 
-# Switch to non-root user for security
-USER appuser
-
-EXPOSE 80
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "80"]
+USER crawler
+EXPOSE 8090
+CMD ["uvicorn", "search_api:app", "--host", "0.0.0.0", "--port", "8090", "--no-access-log"]

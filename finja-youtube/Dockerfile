@@ -5,90 +5,41 @@
 #   Project: Finja - Twitch Interactivity Suite
 #   Module:  finja-youtube
 #   Author:  J. Apps (JohnV2002 / Sodakiller1)
-#   Version: 1.2.0
+#   Version: 2.0.0
 #
-#   New in v1.2.0: COPY . . is safe again: .dockerignore keeps private/ (cookies),
-#   .env, tests and tooling out of the image.
+#   Description: Chromium without a window and the small service that
+#   moves it. All traffic leaves through the VPN container next to it.
 #
-# ----------------------------------------------------------------------
+#   New in v2.0.0: digest-pinned base image, hash-checked wheels, only the
+#   named files; the service cannot change its own code.
 #
-#   Copyright (c) 2026 J. Apps
-#   Licensed under the MIT License
-#
-# ----------------------------------------------------------------------
-#
-#   Description:
-#     Builds a container with headless Chromium + Playwright + FastAPI.
-#     Scrolls through YouTube Shorts, takes screenshots, and lets the
-#     Brain (Neural Network) decide via Vision-LLM whether to like
-#     and forward a video.
-#
-#   ✨ Features:
-#     • Headless Chromium in mobile emulation mode
-#     • Non-root user for enhanced security
-#     • CRLF fix for Windows → Linux compatibility
-#     • Healthcheck endpoint on port 8060
-#
-#   New in v1.1.0:
-#     • Adopted into Production (the local "Finja - Browser test" folder)
-#       as part of the module version/header unification (2026-07-19) --
-#       no functional changes in this file specifically
+#   Copyright (c) 2026 J. Apps – Licensed under the MIT License.
 # ======================================================================
 
-FROM python:3.14-slim
+ARG BASE_IMAGE=python:3.14-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
+FROM ${BASE_IMAGE}
 
-# ---- System Dependencies: Chromium + Libs ----
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    chromium \
-    fonts-liberation \
-    fonts-noto-color-emoji \
-    libnss3 \
-    libxss1 \
-    libasound2 \
-    libatk-bridge2.0-0 \
-    libgtk-3-0 \
-    libgbm1 \
-    libx11-xcb1 \
-    libxcomposite1 \
-    libxdamage1 \
-    libxrandr2 \
-    libpango-1.0-0 \
-    libcairo2 \
-    curl \
-    dos2unix \
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends chromium fonts-liberation fonts-noto-color-emoji \
     && rm -rf /var/lib/apt/lists/*
-
-# ---- Non-root User (Security) ----
-RUN groupadd -r appuser && useradd -r -g appuser -m -d /home/appuser -s /bin/bash appuser
 
 WORKDIR /app
 
-# ---- Python Dependencies (layer cache) ----
-COPY requirements.txt .
-RUN pip install --no-cache-dir --timeout 120 -r requirements.txt
+COPY requirements.lock ./
+RUN pip install --no-cache-dir --only-binary=:all: --require-hashes -r requirements.lock \
+    && groupadd --system browser \
+    && useradd --system --gid browser --no-create-home browser
 
-# ---- App Code ----
-COPY . .
+# Application files stay owned by root: the service cannot change its own code.
+COPY youtube_api.py browser_api.py shorts_stats.py analytics_sender.py ./
+COPY analytics_contract.json communication_contract.json ./
+COPY core ./core
+COPY jcomm ./jcomm
+COPY --chmod=0755 entrypoint.sh ./
 
-# ---- Cleanup ----
-RUN find /app -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null; true \
-    && rm -f /app/tempCodeRunnerFile.py
-
-# ---- CRLF Fix (Windows -> Linux) ----
-RUN dos2unix /app/entrypoint.sh && chmod +x /app/entrypoint.sh
-
-# ---- Directories with correct permissions ----
-RUN mkdir -p /data/chrome-profile /app/screenshots \
-    && chown -R appuser:appuser /data /app /home/appuser
-
-# ---- Switch to non-root ----
-USER appuser
-
-# ---- Internal API Port ----
+USER browser
 EXPOSE 8060
-
-# ---- Healthcheck ----
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-    CMD curl -sf http://localhost:8060/health || exit 1
-
 ENTRYPOINT ["/app/entrypoint.sh"]
