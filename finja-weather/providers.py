@@ -6,7 +6,7 @@
   Project: Finja - Twitch Interactivity Suite
   Module:  finja-weather / providers
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.2.0
+  Version: 1.3.0
 
 ----------------------------------------------------------------------
 
@@ -25,16 +25,23 @@
   Main Responsibilities:
   - Define a provider-agnostic, normalized weather schema (metric units).
   - Implement the Open-Meteo provider (free, no API key).
-  - Implement a Google Weather API provider stub (for later activation).
+  - Implement the Google Weather API provider (weather, pollen, air quality).
+
+ New in v1.3.0:
+  - The Google key travels in a header, never in the address, and an error
+    only names the service and the HTTP status: no key and no place can end
+    up in a log, in /stats or in an error report.
 ======================================================================
 """
 
 from __future__ import annotations
 
-import os
+from collections.abc import Callable
 from typing import Any
 
 import requests
+
+from core.settings import option
 
 # WMO weather interpretation codes -> short human condition text.
 _WMO_CONDITIONS: dict[int, str] = {
@@ -111,9 +118,21 @@ class WeatherProviderError(RuntimeError):
     """Raised when a provider cannot fulfil a request."""
 
 
-
 class WeatherNotConfiguredProviderError(WeatherProviderError):
     """A provider needs a key or setting that is missing (a person fixes it, not a code change)."""
+
+
+def _fetch(service: str, ask: Callable[..., requests.Response], url: str, **options: Any) -> dict[str, Any]:
+    """Ask a provider for JSON. The error never repeats the address: it holds the place."""
+    try:
+        resp = ask(url, **options)
+        resp.raise_for_status()
+        return resp.json()
+    except requests.RequestException as exc:
+        status = getattr(exc.response, "status_code", None)
+        reason = f"HTTP {status}" if status else type(exc).__name__
+        raise WeatherProviderError(f"{service} request failed: {reason}") from None
+
 
 class WeatherProvider:
     """Base provider interface. Subclasses return the normalized schema."""
@@ -141,12 +160,7 @@ class OpenMeteoProvider(WeatherProvider):
 
     def _get(self, params: dict[str, Any]) -> dict[str, Any]:
         """Perform the Open-Meteo request and return parsed JSON."""
-        try:
-            resp = requests.get(self.BASE_URL, params=params, timeout=self._timeout)
-            resp.raise_for_status()
-            return resp.json()
-        except requests.RequestException as exc:
-            raise WeatherProviderError(f"open-meteo request failed: {exc}") from exc
+        return _fetch(self.name, requests.get, self.BASE_URL, params=params, timeout=self._timeout)
 
     def current(self, lat: float, lon: float) -> dict[str, Any]:
         """
@@ -261,26 +275,17 @@ class GoogleWeatherProvider(WeatherProvider):
     FORECAST_URL = "https://weather.googleapis.com/v1/forecast/days:lookup"
 
     def __init__(self, timeout: float = 8.0) -> None:
-        """Read the API key and store the timeout."""
-        self._api_key = os.getenv("GOOGLE_WEATHER_API_KEY", "").strip()
+        """Store the request timeout."""
         self._timeout = timeout
 
     def _get(self, url: str, params: dict[str, Any]) -> dict[str, Any]:
         """Perform a Google Weather request and return parsed JSON."""
-        if not self._api_key:
-            raise WeatherNotConfiguredProviderError(
-                "Weather is not configured: GOOGLE_WEATHER_API_KEY is missing (needed for the google provider)."
-            )
-        try:
-            resp = requests.get(url, params={**params, "key": self._api_key}, timeout=self._timeout)
-            resp.raise_for_status()
-            return resp.json()
-        except requests.RequestException as exc:
-            raise WeatherProviderError(f"google weather request failed: {exc}") from exc
+        return _fetch("google weather", requests.get, url, params=params, headers=_google_headers(),
+                      timeout=self._timeout)
 
     def current(self, lat: float, lon: float) -> dict[str, Any]:
         """Fetch and normalize current conditions from Google."""
-        d = self._get(self.CURRENT_URL, {"location.latitude": lat, "location.longitude": lon})
+        d = self._get(self.CURRENT_URL, _google_place(lat, lon))
         precip = d.get("precipitation") or {}
         wind = d.get("wind") or {}
         cond = d.get("weatherCondition") or {}
@@ -313,24 +318,15 @@ class GoogleWeatherProvider(WeatherProvider):
 
     def forecast(self, lat: float, lon: float, days: int) -> dict[str, Any]:
         """Fetch and normalize a daily forecast from Google (uses daytime forecast)."""
-        d = self._get(self.FORECAST_URL, {
-            "location.latitude": lat,
-            "location.longitude": lon,
-            "days": max(1, min(days, 16)),
-        })
+        d = self._get(self.FORECAST_URL, {**_google_place(lat, lon), "days": max(1, min(days, 16))})
         out_days = []
         for fd in d.get("forecastDays") or []:
-            dd = fd.get("displayDate") or {}
-            date = (
-                f"{int(dd['year']):04d}-{int(dd['month']):02d}-{int(dd['day']):02d}"
-                if dd.get("year") else None
-            )
             day = fd.get("daytimeForecast") or {}
             cond = day.get("weatherCondition") or {}
             precip = day.get("precipitation") or {}
             wind = day.get("wind") or {}
             out_days.append({
-                "date": date,
+                "date": _google_date(fd.get("displayDate")),
                 "temp_max_c": _deg(fd.get("maxTemperature")),
                 "temp_min_c": _deg(fd.get("minTemperature")),
                 "precipitation_mm": _qty(precip.get("qpf")),
@@ -348,65 +344,61 @@ class GoogleWeatherProvider(WeatherProvider):
         }
 
 
-def _google_key() -> str:
-    """Return the Google API key (shared by Weather, Pollen and Air Quality)."""
-    key = (os.getenv("GOOGLE_WEATHER_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
+def google_key() -> str:
+    """The Google API key (shared by Weather, Pollen and Air Quality), "" when there is none."""
+    return option("GOOGLE_WEATHER_API_KEY")
+
+
+def _google_headers() -> dict[str, str]:
+    key = google_key()
     if not key:
-        raise WeatherNotConfiguredProviderError(
-            "Weather is not configured: GOOGLE_WEATHER_API_KEY is missing (needed for pollen/air quality).")
-    return key
+        raise WeatherNotConfiguredProviderError("Weather is not configured: GOOGLE_WEATHER_API_KEY is missing.")
+    return {"X-Goog-Api-Key": key}
+
+
+def _google_place(lat: float, lon: float) -> dict[str, float]:
+    return {"location.latitude": lat, "location.longitude": lon}
+
+
+def _google_date(parts: Any) -> str | None:
+    """Google's {year, month, day} as an ISO date."""
+    if not isinstance(parts, dict) or not parts.get("year"):
+        return None
+    return f"{int(parts['year']):04d}-{int(parts['month']):02d}-{int(parts['day']):02d}"
+
+
+def _pollen_type(entry: dict[str, Any]) -> dict[str, Any]:
+    index = entry.get("indexInfo") or {}
+    return {
+        "code": entry.get("code"),
+        "name": entry.get("displayName"),
+        "in_season": bool(entry.get("inSeason")),
+        "index": index.get("value"),
+        "category": index.get("category"),
+    }
 
 
 def google_pollen(lat: float, lon: float, days: int = 1, timeout: float = 8.0) -> dict[str, Any]:
     """Fetch and normalize a Google Pollen forecast (GRASS/TREE/WEED indices)."""
-    key = _google_key()
-    try:
-        resp = requests.get(
-            "https://pollen.googleapis.com/v1/forecast:lookup",
-            params={"key": key, "location.latitude": lat, "location.longitude": lon, "days": max(1, min(days, 5))},
-            timeout=timeout,
-        )
-        resp.raise_for_status()
-        data = resp.json()
-    except requests.RequestException as exc:
-        raise WeatherProviderError(f"google pollen request failed: {exc}") from exc
-
+    data = _fetch("google pollen", requests.get, "https://pollen.googleapis.com/v1/forecast:lookup",
+                  params={**_google_place(lat, lon), "days": max(1, min(days, 5))},
+                  headers=_google_headers(), timeout=timeout)
     out_days = []
-    for di in data.get("dailyInfo") or []:
-        dd = di.get("date") or {}
-        date = f"{int(dd['year']):04d}-{int(dd['month']):02d}-{int(dd['day']):02d}" if dd.get("year") else None
-        types = []
-        recs: list[str] = []
-        for pt in di.get("pollenTypeInfo") or []:
-            idx = pt.get("indexInfo") or {}
-            types.append({
-                "code": pt.get("code"),
-                "name": pt.get("displayName"),
-                "in_season": bool(pt.get("inSeason")),
-                "index": idx.get("value"),
-                "category": idx.get("category"),
-            })
-            for rec in pt.get("healthRecommendations") or []:
-                if rec not in recs:
-                    recs.append(rec)
-        out_days.append({"date": date, "types": types, "recommendations": recs[:4]})
+    for info in data.get("dailyInfo") or []:
+        types = info.get("pollenTypeInfo") or []
+        # dict.fromkeys: every recommendation once, in the given order
+        recs = list(dict.fromkeys(rec for entry in types for rec in entry.get("healthRecommendations") or []))
+        out_days.append({"date": _google_date(info.get("date")), "types": [_pollen_type(entry) for entry in types],
+                         "recommendations": recs[:4]})
     return {"provider": "google", "latitude": lat, "longitude": lon, "days": out_days}
 
 
 def google_air_quality(lat: float, lon: float, timeout: float = 8.0) -> dict[str, Any]:
     """Fetch and normalize Google Air Quality current conditions (AQI + recommendation)."""
-    key = _google_key()
-    try:
-        resp = requests.post(
-            "https://airquality.googleapis.com/v1/currentConditions:lookup",
-            params={"key": key},
-            json={"location": {"latitude": lat, "longitude": lon}, "extraComputations": ["HEALTH_RECOMMENDATIONS"]},
-            timeout=timeout,
-        )
-        resp.raise_for_status()
-        data = resp.json()
-    except requests.RequestException as exc:
-        raise WeatherProviderError(f"google air quality request failed: {exc}") from exc
+    data = _fetch("google air quality", requests.post, "https://airquality.googleapis.com/v1/currentConditions:lookup",
+                  json={"location": {"latitude": lat, "longitude": lon},
+                        "extraComputations": ["HEALTH_RECOMMENDATIONS"]},
+                  headers=_google_headers(), timeout=timeout)
 
     indexes = [
         {
@@ -457,8 +449,8 @@ PROVIDERS = {
 
 
 def get_provider(name: str | None = None) -> WeatherProvider:
-    """Return a provider instance by name (default from WEATHER_PROVIDER env)."""
-    provider_name = (name or os.getenv("WEATHER_PROVIDER", "open-meteo")).strip().lower()
+    """Return a provider instance by name (default from the setting WEATHER_PROVIDER)."""
+    provider_name = (name or option("WEATHER_PROVIDER", "open-meteo")).strip().lower()
     provider_cls = PROVIDERS.get(provider_name)
     if not provider_cls:
         raise WeatherProviderError(

@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-weather / test_flare_onboarding.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.2.0
+Version: 1.3.0
 Description: The owner-only probe, structured error reports and which failures reach Flare
     (our own bugs, a missing key as a person's task) or stay in the log (provider outages).
     Lives next to the code (not in tests/) because it needs pytest and FastAPI.
@@ -12,6 +12,8 @@ Copyright (c) 2026 J. Apps. Licensed under the MIT License.
 
 from __future__ import annotations
 
+import base64
+import os
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -26,13 +28,14 @@ from core.exceptions import (
     WeatherNotConfiguredError,
     WeatherProviderFailedError,
 )
+from jcomm import Receiver, sign_request
 from providers import WeatherNotConfiguredProviderError, WeatherProviderError
 
 ROOT = Path(weather_api.__file__).resolve().parent
-TOKEN = "probe-" + "p" * 16
+FLARE_KEY = os.urandom(32)
 
 
-@pytest.fixture()
+@pytest.fixture
 def reported(monkeypatch: pytest.MonkeyPatch) -> list:
     seen: list = []
     monkeypatch.setattr(weather_api.analytics, "record_exception", lambda error: seen.append(error))
@@ -42,31 +45,31 @@ def reported(monkeypatch: pytest.MonkeyPatch) -> list:
 
 def _sender() -> AnalyticsSender:
     config, problem = AnalyticsConfig.from_environment(
-        ROOT, {"ANALYTICS_ENABLED": "true", "ANALYTICS_ENDPOINT": "http://192.0.2.10:8080",
-               "ANALYTICS_TOKEN": "ingest-token"}, version="1.2.0")
-    assert problem is None and config.project_id == "finja-weather"
+        ROOT, {"ANALYTICS_ENABLED": "true", "ANALYTICS_ENDPOINT": "https://collector.example.invalid:8444",
+               "ANALYTICS_KEY": base64.urlsafe_b64encode(os.urandom(32)).decode()}, version="1.3.0")
+    assert problem is None
+    assert config.project_id == "finja-weather"
     return AnalyticsSender(config, root=ROOT, transport=MagicMock(return_value=202), sampler=MagicMock())
 
 
-def test_probe_is_hidden_without_the_token(reported, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("WEATHER_PROBE_TOKEN", raising=False)
+def ask_as_flare(monkeypatch: pytest.MonkeyPatch, path: str):
+    monkeypatch.setattr(weather_api, "receiver", Receiver.from_contract(ROOT, {"flare": FLARE_KEY}))
     client = TestClient(weather_api.app, raise_server_exceptions=False)
-    assert client.get("/diagnostics/probe", params={"token": "x"}).status_code == 404
-    assert reported == []
+    return client.get(path, headers=sign_request("GET", path, b"", key_id="flare", key=FLARE_KEY))
 
 
 def test_probe_is_quiet_after_flares_fix(reported, monkeypatch: pytest.MonkeyPatch) -> None:
     """Flare's approved fix (2026-10-26): no hour looked at yet now reports 0.0 instead of crashing."""
-    monkeypatch.setenv("WEATHER_PROBE_TOKEN", TOKEN)
-    client = TestClient(weather_api.app, raise_server_exceptions=False)
-    response = client.get("/diagnostics/probe", params={"token": TOKEN})
-    assert response.status_code == 200 and response.json() == {"probe": "rain_share", "value": 0.0}
+    response = ask_as_flare(monkeypatch, "/diagnostics/probe")
+    assert response.status_code == 200
+    assert response.json() == {"probe": "rain_share", "value": 0.0}
     assert reported == []
 
 
 def test_a_provider_outage_is_logged_but_never_sent_to_flare(reported) -> None:
     weather_api.report_provider_failure(WeatherProviderError("open-meteo request failed: timeout"), "current")
-    assert isinstance(reported[0], WeatherProviderFailedError) and reported[0].code == "FINJA-535"
+    assert isinstance(reported[0], WeatherProviderFailedError)
+    assert reported[0].code == "FINJA-535"
     assert _sender().record_exception(reported[0]) is None  # to_inbox=False
 
 
@@ -77,16 +80,18 @@ def test_a_missing_google_key_is_a_task_for_a_person(reported) -> None:
     except WeatherNotConfiguredProviderError as exc:
         weather_api.report_provider_failure(exc, "pollen")
     error = reported[0]
-    assert isinstance(error, WeatherNotConfiguredError) and error.code == "FINJA-108"
+    assert isinstance(error, WeatherNotConfiguredError)
+    assert error.code == "FINJA-108"
     event = _sender().record_exception(error)
-    assert event is not None and event["error"]["fingerprint"].startswith("env-config-")
+    assert event is not None
+    assert event["error"]["fingerprint"].startswith("env-config-")
 
 
 def test_an_unexpected_failure_is_reported(reported, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(weather_api, "_m_snapshot", MagicMock(side_effect=RuntimeError("broken counters")))
-    client = TestClient(weather_api.app, raise_server_exceptions=False)
-    response = client.get("/stats")
-    assert response.status_code == 500 and response.json()["error"]["code"] == "FINJA-536"
+    response = ask_as_flare(monkeypatch, "/stats")
+    assert response.status_code == 500
+    assert response.json() == {"error": {"code": "FINJA-536"}}
     assert isinstance(reported[0], WeatherApiUnexpectedError)
 
 
@@ -103,4 +108,5 @@ def test_an_error_inside_weather_stats_points_flare_at_it() -> None:
             raise WeatherDiagnosticsProbeError("probe", module="finja-weather") from exc
     except WeatherDiagnosticsProbeError as error:
         event = sender.record_exception(error)
-    assert event is not None and event["error"]["affected_file"] == "weather_stats.py"
+    assert event is not None
+    assert event["error"]["affected_file"] == "weather_stats.py"

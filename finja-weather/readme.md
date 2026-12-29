@@ -1,10 +1,18 @@
-# 🌦️ Finja Weather API v1.2.0
+# 🌦️ Finja Weather API v1.3.0
 
-A stateless weather microservice built for the **Finja AI Ecosystem**. It fetches normalized weather data for a given set of coordinates via a pluggable provider abstraction.
+A weather microservice built for the **Finja AI Ecosystem**. It fetches normalized weather data for a place via a pluggable provider abstraction.
 
-**Important:** This module handles **no user data and stores no user consent**. User location mapping and consent logic lives entirely on the Finja side. This microservice purely translates `(latitude, longitude)` into structured weather intelligence.
+**Important:** This module knows **no users and stores no consent**; that lives on the Finja side. A place is personal data, though: it is rounded to about 1 km before anything else happens, only the rounded place reaches a provider, it is remembered in memory without any name and forgotten after three hours at the latest. No files, no backups.
 
 ---
+
+## 🆕 Changes (v1.3.0)
+
+- **Signed access:** only declared services may ask (`communication_contract.json`), instead of one shared token. Without a configured key nobody gets in; before, everybody did. The port listens on loopback.
+- **Places stay private:** rounded at the door. Before, an answer from memory carried the exact place of whoever had asked first.
+- **The Google key cannot leak:** it travels in a header and no longer appears in an error, a log or `/stats`.
+- **OpenBao instead of `.env`**, own read-only access (`FINJA-543` when it cannot be reached).
+- **Docker:** healthcheck, unprivileged user, pinned image, hash-checked dependencies. A slow provider no longer blocks the other requests.
 
 ## 🆕 Changes (v1.2.0)
 
@@ -22,10 +30,10 @@ A stateless weather microservice built for the **Finja AI Ecosystem**. It fetche
 
 - **Provider Abstraction**: Switch easily between different weather providers.
   - **`open-meteo`** (Default): Free, no API key required, no billing. Perfect for self-hosting.
-  - **`google`**: Google Maps Platform Weather API. Pre-built stub; requires a GCP billing account and API key. Bonus features like Pollen and Air Quality API are included on this provider.
-- **REST API (FastAPI)**: Lightweight JSON endpoints secured via a shared Bearer Token.
+  - **`google`**: Google Maps Platform Weather API; requires a GCP billing account and API key. Pollen and Air Quality come from this provider.
+- **REST API (FastAPI)**: Lightweight JSON endpoints, only for signed requests of declared services.
 - **Smart Location Caching**: To minimize upstream API calls (critical for paid APIs like Google), weather is cached based on *rounded* coordinates (approx. 1.1km grid). 10 users in the same town share a single upstream API call per TTL window!
-- **Consensus Cross-Check**: On `/current`, cross-checks the other provider and leans toward rain on disagreement (a missed rain is worse than a false alarm). Only fires when a second provider is usable (Google needs a key). Enabled by default via `WEATHER_CONSENSUS=1` — disable in `.env` if you'd rather only ever hit one provider.
+- **Consensus Cross-Check**: On `/current`, cross-checks the other provider and leans toward rain on disagreement (a missed rain is worse than a false alarm). Only fires when a second provider is usable (Google needs a key). Enabled by default via `WEATHER_CONSENSUS=1` — set it to `0` if you'd rather only ever hit one provider.
 - **In-Memory Telemetry**: Self-contained counters, request durations, and cache hit-rates exposed via the `/stats` endpoint.
 
 ---
@@ -36,58 +44,53 @@ A stateless weather microservice built for the **Finja AI Ecosystem**. It fetche
 |------|-------------|
 | `weather_api.py` | Main FastAPI application — REST endpoints and cache logic |
 | `providers.py` | Provider implementations (Open-Meteo, Google) and WMO mapping |
-| `generate_token.py` | Utility to generate a secure random Bearer token |
+| `core/` | Structured errors and the settings from OpenBao |
+| `jcomm/` | Signed requests (vendored, do not edit) |
+| `contracts/` | Error manifest and request schemas |
 | `test_weather.py` | Smoke test script to verify API health and endpoints against a running instance |
-| `test_weather_api.py` | Unit tests: auth, caching, consensus merge, error mapping (mocked providers) |
+| `test_weather_api.py` | Unit tests: signatures, places, caching, consensus merge, error mapping (mocked providers) |
 | `test_providers.py` | Unit tests: WMO condition mapping, Open-Meteo/Google parsing (mocked HTTP) |
+| `test_settings.py` | Unit tests: settings from OpenBao |
 | `test_docker_config.py` | Config tests: Dockerfile/Compose sanity checks |
 | `Dockerfile` | Container image: Python + Uvicorn + FastAPI |
 | `docker-compose.yml` | Maps port 8095 to the container |
-| `requirements.txt` | Python dependencies |
-| `.env.example` | Template for environment variables |
+| `requirements.txt`, `requirements.lock` | Direct dependencies and the hash-checked versions for the image |
+| `.env.example` | Names of all settings |
 | `.dockerignore` | Excludes dev/test files from the Docker build context |
 
 ---
 
 ## 🚀 Setup & Installation
 
-### 1. Configure Environment
+### 1. Prepare OpenBao
 
-```bash
-cp .env.example .env
-```
+The service signs in with its own AppRole, which may only read `secret/finja-weather/settings`. Put these files into a folder and mount it read-only to `/run/secrets/finja-weather` (or name another folder in `FINJA_WEATHER_BAO_DIR`):
 
-### 2. Generate an Auth Token
+| File | Content |
+|------|---------|
+| `address` | `https://...` address of OpenBao |
+| `ca.crt` | the CA that signed its certificate |
+| `role_id`, `secret_id` | the AppRole |
 
-The service is secured by a Bearer token. Run the generator script to create one:
+### 2. Fill the Settings
 
-```bash
-python generate_token.py
-```
-*Copy the output `BEARER_TOKEN=...` and paste it into your `.env` file.*
+The record holds the names listed in `.env.example`. Every calling service gets its own key `JCOMM_KEY_<SERVICE>` (32 random bytes, base64url) and has to be named in `communication_contract.json`. A local run without OpenBao reads the same names from the environment.
 
 ### 3. Choose a Provider (Optional)
 
-By default, the `.env` file uses `WEATHER_PROVIDER=open-meteo`.
-If you want to use Google:
-1. Change it to `WEATHER_PROVIDER=google`
-2. Add your GCP key: `GOOGLE_WEATHER_API_KEY=your-api-key-here`
-
-Consensus cross-check (`WEATHER_CONSENSUS=1` by default) queries the *other*
-provider too on `/current` and leans toward rain on disagreement. Set it to
-`0` if you'd rather only ever call one provider per request.
+The default is `WEATHER_PROVIDER=open-meteo`. For Google set `WEATHER_PROVIDER=google` and `GOOGLE_WEATHER_API_KEY`.
 
 ### 4. Start the Container
 
 ```bash
 docker compose up -d --build
 ```
-The service will be available on port `8095` (host) mapping to `80` (container).
+The service listens on `127.0.0.1:8095`. Between two machines the way has to be TLS, so publish the port only behind a TLS relay.
 
-### 5. Run Smoke Tests
+### 5. Run the Smoke Test
 
 ```bash
-python test_weather.py
+JCOMM_KEY_FINJA_NERVEN_ZENTRALE_V3=<key> python test_weather.py
 ```
 
 ---
@@ -95,13 +98,12 @@ python test_weather.py
 ## 💻 API Reference
 
 ### Authentication
-All data endpoints require a Bearer token in the header:
-`Authorization: Bearer <YOUR_TOKEN>`
+Everything except `/health` needs a request signed with jcomm (RFC 9421, HMAC-SHA256, one key per calling service). Unsigned or changed requests get 401, a service that is not declared for a path 403, a repeated request 409.
 
 | Method | Path | Body | Description |
 |--------|------|------|-------------|
-| `GET` | `/health` | *None* | System health and small telemetry summary. *(No auth required)* |
-| `GET` | `/stats` | *None* | Full telemetry snapshot (cache hits, latency, last errors). *(No auth required)* |
+| `GET` | `/health` | *None* | Whether the service answers. *(No signature)* |
+| `GET` | `/stats` | *None* | Telemetry snapshot (cache hits, latency, last error), never a place. |
 | `POST` | `/current` | `{latitude, longitude, [provider]}` | Returns normalized current weather. |
 | `POST` | `/forecast` | `{latitude, longitude, days, [provider]}` | Returns a daily forecast for X days (1-16). |
 | `POST` | `/pollen` | `{latitude, longitude, days}` | Returns pollen index (GRASS/TREE/WEED). **Google provider only.** |
@@ -109,7 +111,7 @@ All data endpoints require a Bearer token in the header:
 
 ### Normalized Schema (Provider-Agnostic)
 
-The API responds with standard metric units regardless of the upstream provider:
+The API responds with standard metric units regardless of the upstream provider. `latitude` and `longitude` are always the rounded place:
 - **Current**: `provider, latitude, longitude, time, is_day, temperature_c, feels_like_c, humidity_pct, precipitation_mm, wind_kmh, wind_dir_deg, weather_code, condition, duration_ms, cached, cache_age_s`
 - **Forecast**: Returns an array of `days`, each containing: `date, temp_max_c, temp_min_c, precipitation_mm, precip_prob_pct, wind_max_kmh, uv_index, weather_code, condition`
 
@@ -121,10 +123,11 @@ Unit tests mock all outbound HTTP calls — no real provider API key or running
 container needed.
 
 ```bash
-pip install pytest pytest-cov pytest-mock fastapi uvicorn requests pydantic python-dotenv
+pip install -r requirements.txt pytest pyyaml httpx2
+pytest .
 ```
 
-**API Tests** (auth, caching, consensus merge, error mapping):
+**API Tests** (signatures, places, caching, consensus merge, error mapping):
 ```bash
 pytest test_weather_api.py -v
 ```
@@ -139,16 +142,11 @@ pytest test_providers.py -v
 pytest test_docker_config.py -v
 ```
 
-**All Tests:**
-```bash
-pytest test_weather_api.py test_providers.py test_docker_config.py -v
-```
-
 `test_weather.py` is a separate **smoke test**, not a pytest suite — it hits a
 *running* instance for a live end-to-end check:
 ```bash
 docker compose up -d --build
-python test_weather.py
+JCOMM_KEY_FINJA_NERVEN_ZENTRALE_V3=<key> python test_weather.py
 ```
 
 ---
@@ -157,10 +155,11 @@ python test_weather.py
 
 | Problem | Solution |
 |---------|----------|
-| **401 Unauthorized** | The `Authorization` header is missing or incorrect. Make sure it exactly matches the `BEARER_TOKEN` in your `.env`. |
+| **401** | The request is unsigned, changed or signed with a key the service does not know. Check `JCOMM_KEY_<SERVICE>` in the settings record. |
+| **The container restarts with `FINJA-543`** | OpenBao cannot be reached or the mounted files cannot be read. |
 | **502 Bad Gateway / Provider Error** | The upstream provider (Open-Meteo or Google) is down or rejecting the request. Check `docker logs finja_weather`. |
 | **Pollen / Air Quality returning 502** | These endpoints require the `google` provider. Ensure `GOOGLE_WEATHER_API_KEY` is set and has the specific APIs enabled in GCP. |
-| **Changes to `.env` not applying** | You must restart the container for environment variables to take effect: `docker compose down && docker compose up -d`. |
+| **Changed settings not applying** | They are read at the start: restart the container. |
 
 ---
 

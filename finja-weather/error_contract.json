@@ -1,0 +1,12 @@
+{
+  "scan_exclude": [
+    {
+      "path": "jcomm/**",
+      "reason": "Vendored jcomm runtime validated byte-for-byte by the Communication Contract."
+    },
+    {
+      "path": "test_weather.py",
+      "reason": "Console smoke test for a running instance: its printed answers are the result."
+    }
+  ]
+}
