@@ -7,7 +7,7 @@
   Project: Finja - Twitch Interactivity Suite
   Module: finja-music-docker-spotify
   Author: J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.6.0
+  Version: 1.7.0
 
   ✨ New in 1.5.0:
     • Signed requests; a broken app.py fails instead of skipping every test

@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-music-docker-spotify / core/song_memory.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.6.0
+Version: 1.7.0
 Description: Finja's own song memory: which songs are the same, what she feels about one overall, and
     how the memory of earlier versions becomes today's. It knows songs and feelings, never people.
 New in 1.6.0: First version (songs of the versions before 1.0 are taken over).
@@ -47,6 +47,14 @@ def clamp(score: float) -> float:
 def overall_score(entry: dict) -> float:
     """What Finja feels about a song over all moods; a mood she never heard it in starts there."""
     return clamp(sum(mood.get("score", 0.0) for mood in entry.get("contexts", {}).values()))
+
+
+def artist_feeling(memory: dict, artist: str) -> Optional[float]:
+    """How she feels about the songs of one artist on average. None when she knows fewer than two of them."""
+    name = normalize(artist)
+    scores = [overall_score(entry) for key, entry in memory.items()
+              if name and isinstance(entry, dict) and (key.endswith(f" - {name}") or normalize(str(entry.get("artist", ""))) == name)]
+    return sum(scores) / len(scores) if len(scores) > 1 else None
 
 
 def is_old(entry: Any) -> bool:

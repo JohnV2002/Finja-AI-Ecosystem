@@ -1,12 +1,17 @@
-# 🎵 Finja Music System (Docker) v1.6.0
+# 🎵 Finja Music System (Docker) v1.7.0
 *Intelligent Spotify tracking, reaction generation & knowledge base for streamers. 💙*
 
-[![Version](https://img.shields.io/badge/version-1.6.0-blue.svg)](https://github.com/JohnV2002/finja-music-docker-spotify)
+[![Version](https://img.shields.io/badge/version-1.7.0-blue.svg)](https://github.com/JohnV2002/finja-music-docker-spotify)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](../../LICENSE)
 [![Python](https://img.shields.io/badge/python-3.14-yellow.svg)](https://www.python.org/)
 [![Docker](https://img.shields.io/badge/docker-ready-blue.svg)](https://www.docker.com/)
 
-> **✨ New in v1.6.0:**
+> **✨ New in v1.7.0:**
+> - **What does Finja think of this song?** `POST /opinion` takes a title and an artist that somebody names. A song she remembers gets the feeling she has. A new one is looked up in MusicBrainz (its core data is CC0), she decides once, like the other songs of this artist or by chance, and keeps it forever. Stored are the song and her feeling, not who asked and not when.
+> - **Nobody can talk her into a song:** asking again never changes her mind.
+> - **Setting:** `MUSICBRAINZ_CONTACT` (an e-mail address or a web page). MusicBrainz wants to know whom to write to; without it new songs cannot be looked up, `/health` shows `no contact`, and everything else works as before.
+>
+> **Changelog v1.6.0:**
 > - **Finja's old songs are back:** the memory of earlier versions is taken over into today's format, once and completely. Put further `memory.json` files into `import/` to add theirs. The originals stay in `Memory/old_songs.json`.
 > - **Feelings stay:** what she loves no longer fades (`memory.decay` in `config_min.json` switches it back on), dislikes are remembered, and she has a feeling about every song she remembers, also outside the database.
 > - **Fixes:** loved songs get one of her "like" texts instead of `...`; a song counts as known only when the artist fits, too.
@@ -139,7 +144,7 @@ The service signs in with its own AppRole. It may read `secret/finja-musik-api/s
 | `ca.crt` | the CA that signed its certificate |
 | `role_id`, `secret_id` | the AppRole |
 
-The settings record holds `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` and `SPOTIFY_REDIRECT_URI` of your Spotify app, one `JCOMM_KEY_<CALLER>` per service that may ask, and the optional `ANALYTICS_*` values. The Spotify record is written by the service itself.
+The settings record holds `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` and `SPOTIFY_REDIRECT_URI` of your Spotify app, one `JCOMM_KEY_<CALLER>` per service that may ask, `MUSICBRAINZ_CONTACT` (how MusicBrainz can reach you, needed for new songs in `/opinion`) and the optional `ANALYTICS_*` values. The Spotify record is written by the service itself.
 
 ### Step 3: Start Container
 
@@ -192,8 +197,13 @@ The service exposes a FastAPI interface on Port **8022**. Everything except `/` 
 | `GET` | `/` | Landing page with attribution | HTML |
 | `GET` | `/health` | Service health check | `{"ok": true, "time": "..."}` |
 | `GET` | `/get/Finja` | Current song & reaction | `{"reaction": "Banger!", ...}` |
+| `POST` | `/opinion` | What Finja thinks of a song | `{"found": true, "feeling": "like", "new": false}` |
 | `GET` | `/get/songs` | Browse KB with filters | `{"songs": [...], "total": N}` |
 | `GET` | `/get/song_features` | Get BPM/Key/Energy for a song | `{"bpm": 128, "key": "C"}` |
+
+#### Body of `/opinion`
+
+`{"title": "...", "artist": "..."}`. The answer is `{"found": false}` when MusicBrainz knows no such song, otherwise `title`, `artist`, `id` (of MusicBrainz, empty for a song she already knew), `feeling` (`love`, `like`, `neutral`, `dislike`, `hate`), `new`, and `saying`, her own line for a few special songs. 502 with `FINJA-552` means that MusicBrainz could not be asked. The service sends at most one request per second, as MusicBrainz demands.
 
 #### Query Parameters
 
@@ -229,7 +239,7 @@ The service exposes a FastAPI interface on Port **8022**. Everything except `/` 
 finja-music-docker-spotify/
 ├── app.py                  # Main application logic
 ├── authorize_spotify.py    # Links a Spotify account, login goes into OpenBao
-├── core/                   # Errors and OpenBao access
+├── core/                   # Errors, OpenBao access, song memory and MusicBrainz
 ├── jcomm/                  # Signed requests (vendored, do not edit)
 ├── contracts/              # Error manifest and request schemas
 ├── config_min.json         # Core settings
@@ -240,6 +250,7 @@ finja-music-docker-spotify/
 ├── test_music_app.py       # Unit & Integration tests
 ├── test_openbao_login.py   # OpenBao and account linking tests
 ├── test_song_memory.py     # Song memory tests
+├── test_opinion.py         # Tests for songs that somebody names
 ├── import/                 # memory.json files of earlier versions to take over
 ├── jank_scraper.js         # Spicetify BPM/Key scraper extension
 ├── merge_bpm.py            # Migration tool: merge scraped BPM data into KB

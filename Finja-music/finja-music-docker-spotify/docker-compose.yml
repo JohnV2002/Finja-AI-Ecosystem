@@ -2,7 +2,7 @@
 #  Project: Finja Musik Docker Spotify - Docker Compose
 #  Module: finja-music-docker-spotify
 #  Author: J. Apps (JohnV2002 / Sodakiller1)
-#  Version: 1.6.0
+#  Version: 1.7.0
 #  Description: Docker Compose configuration for the Music API service.
 #
 #  ✨ New in 1.6.0:
@@ -33,7 +33,7 @@
 services:
   finja-musik-api:
     build: .
-    image: finja-musik-api:1.6.0
+    image: finja-musik-api:1.7.0
     container_name: finja-musik-api
     # Requests are signed, but only TLS may carry them to another machine: keep the port on loopback.
     ports:

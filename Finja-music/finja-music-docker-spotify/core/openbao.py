@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-music-docker-spotify / core/openbao.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.6.0
+Version: 1.7.0
 Description: The music service's own access to OpenBao (KV v2): it reads its settings and reads
     and renews its Spotify login. Nothing is written to a file or an environment variable.
 New in 1.5.0: First version (own AppRole, pinned CA, versioned writes).

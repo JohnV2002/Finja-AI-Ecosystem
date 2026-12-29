@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-music-docker-spotify / test_song_memory.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.6.0
+Version: 1.7.0
 Description: Finja's song memory: old songs are taken over once and completely, songs of different
     artists stay apart, loves and dislikes stay.
 New in 1.6.0: First version.
