@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Body of POST /search. Without any wish it means the newest photos.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "words": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "What is to be seen."
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "What is written in the picture."
+    },
+    "people": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "description": "Names of faces. All of them have to be in the picture."
+    },
+    "places": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "description": "Names of the same place, in several languages for example. The first one that is known counts."
+    },
+    "since": {
+      "type": "string",
+      "pattern": "^(19|20)[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+      "description": "The first day.",
+      "maxLength": 10
+    },
+    "until": {
+      "type": "string",
+      "pattern": "^(19|20)[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+      "description": "The last day, which still counts.",
+      "maxLength": 10
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "photo",
+        "video"
+      ]
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 60,
+      "description": "At most so many (default 48)."
+    }
+  }
+}

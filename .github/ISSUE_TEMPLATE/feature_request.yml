@@ -18,6 +18,7 @@ body:
         - Finja-music
         - finja-Open-Web-UI
         - finja-weather
+        - finja-photos
         - finja-youtube / instagram
         - finja-canvas / omni
         - docs / DX / CI

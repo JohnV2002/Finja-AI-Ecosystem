@@ -1,0 +1,28 @@
+# Project: Finja - Twitch Interactivity Suite
+# Module: finja-photos / .dockerignore
+# Author: J. Apps (JohnV2002 / Sodakiller1)
+# Version: 1.0.0
+# Description: Keeps secrets, tests and tooling out of the build context. The Dockerfile copies
+#   only the files it names; this is the second line of defence.
+# New in v1.0.0: contracts/communication goes in, the service checks requests against it.
+# Copyright (c) 2026 J. Apps - Licensed under the MIT License.
+.env
+private/
+tests/
+test_*.py
+pytest.ini
+contracts/*
+!contracts/communication
+.error_contract/
+.github_contract/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+.git/
+.gitignore
+*.md
+.coverage
+coverage.xml
+htmlcov/

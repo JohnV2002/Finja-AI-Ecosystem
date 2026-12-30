@@ -14,6 +14,7 @@ updates:
       - "/finja-instagram"
       - "/finja-youtube"
       - "/finja-weather"
+      - "/finja-photos"
       - "/finja-neural-network"
       - "/finja-omni-test"
       - "/finja-Open-Web-UI/finja-Memory"
@@ -75,6 +76,7 @@ updates:
   - package-ecosystem: "docker"
     directories:
       - "/finja-weather"
+      - "/finja-photos"
       - "/finja-youtube"
       - "/finja-instagram"
       - "/finja-Open-Web-UI/finja-Memory"

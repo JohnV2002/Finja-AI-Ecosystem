@@ -1,0 +1,62 @@
+# .github/workflows/finja-photos-tests.yml
+name: Finja Photos Unit Tests
+
+on:
+  push:
+    branches: [ "main", "dev" ]
+    paths:
+      - 'finja-photos/**'
+      - '.github/workflows/finja-photos-tests.yml'
+  pull_request:
+    branches: [ "main", "dev" ]
+    paths:
+      - 'finja-photos/**'
+
+
+permissions:
+  contents: read
+jobs:
+  test:
+    name: Test Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # 3.14 is the version in the Dockerfile, 3.11 the oldest one FastAPI supports.
+        python-version: ["3.11", "3.14"]
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+        
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          
+      - name: Install dependencies
+        working-directory: ./finja-photos
+        run: |
+          python -m pip install --upgrade pip
+          # httpx2: fastapi.testclient needs it on recent Starlette releases
+          pip install --only-binary=:all: pytest==9.2.0 pytest-cov==7.1.0 pyyaml==6.0.5 httpx2==2.18.4
+          # The same hash-checked versions as in the image
+          pip install --only-binary=:all: --require-hashes -r requirements.lock
+
+      - name: Run Pytest Suite
+        working-directory: ./finja-photos
+        run: |
+          pytest . -v --cov=. --cov-branch --cov-report=term --cov-report=xml
+
+      - name: Upload coverage to artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-finja-photos-${{ matrix.python-version }}
+          path: finja-photos/coverage.xml
+
+      - name: Upload coverage reports to Codecov
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: finja-photos/coverage.xml
+          flags: finja-photos
+          name: finja-photos-py${{ matrix.python-version }}
+          fail_ci_if_error: false

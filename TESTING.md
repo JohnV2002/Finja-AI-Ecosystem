@@ -20,6 +20,10 @@ Finja-AI-Ecosystem/
 │   ├── test_providers.py               # WMO mapping, Open-Meteo/Google parsing
 │   ├── test_docker_config.py           # Dockerfile/Compose sanity
 │   └── test_weather.py                 # (manual smoke test against a running instance)
+├── finja-photos/
+│   ├── test_immich.py                  # What Immich is asked, and that nothing can be changed (invented Immich)
+│   ├── test_photos_api.py              # Signed access, limits, nothing in the log
+│   └── test_docker_config.py           # Dockerfile/Compose sanity
 ├── finja-Open-Web-UI/
 │   ├── finja-Memory/
 │   │   ├── test_memory_server.py       # FastAPI endpoints, CRUD, Auth
@@ -128,6 +132,7 @@ Every workflow is **path-scoped**: a Pull Request or Push only triggers the chec
 | `finja-youtube-tests.yml` | finja-youtube | 3.11 / 3.14 |
 | `finja-instagram-tests.yml` | finja-instagram | 3.11 / 3.14 |
 | `finja-weather-tests.yml` | finja-weather | 3.11 / 3.14 |
+| `finja-photos-tests.yml` | finja-photos | 3.11 / 3.14 |
 | `finja-music-everything-in-once.yml` | Finja-music/finja-everything-in-once | 3.9 / 3.10 / 3.11 |
 | `finja-music-docker-spotify.yml` | Finja-music/finja-music-docker-spotify | 3.10 / 3.11 |
 | `memory-tests.yml` | finja-Open-Web-UI/finja-Memory | 3.11 |
@@ -138,7 +143,7 @@ Every workflow is **path-scoped**: a Pull Request or Push only triggers the chec
 ### Docker build checks (no Pytest — just verify the image builds)
 
 `finja-youtube-docker-build.yml`, `finja-instagram-docker-build.yml`,
-`finja-weather-docker-build.yml`, `music-docker-build.yml`,
+`finja-weather-docker-build.yml`, `finja-photos-docker-build.yml` (also starts it), `music-docker-build.yml`,
 `memory-build.yml` (also live-pings the container), `web-crawler-build.yml`,
 and `ocr-build.yml`.
 

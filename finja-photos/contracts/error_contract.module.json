@@ -1,0 +1,29 @@
+{
+  "schema_version": 2,
+  "namespace": "FINJA",
+  "owner": "finja-photos",
+  "module": "finja-photos",
+  "legend": "../error_contract.json",
+  "implementations": [
+    {
+      "code": "FINJA-512",
+      "name": "AnalyticsDeliveryError",
+      "source": "core/exceptions.py"
+    },
+    {
+      "code": "FINJA-545",
+      "name": "PhotoLibraryError",
+      "source": "core/exceptions.py"
+    },
+    {
+      "code": "FINJA-546",
+      "name": "PhotosApiUnexpectedError",
+      "source": "core/exceptions.py"
+    },
+    {
+      "code": "FINJA-547",
+      "name": "PhotosSettingsError",
+      "source": "core/exceptions.py"
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+# ======================================================================
+#          Finja Photos – Docker Compose
+# ======================================================================
+#
+#   Project: Finja - Twitch Interactivity Suite
+#   Module:  finja-photos
+#   Author:  J. Apps (JohnV2002 / Sodakiller1)
+#   Version: 1.0.0
+#
+#   The service, in the same Docker network as Immich. So its key never
+#   goes over the network of the house. Settings come from OpenBao
+#   (readme.md).
+#
+#   New in v1.0.0: First version.
+#
+#   Copyright (c) 2026 J. Apps – Licensed under the MIT License.
+# ======================================================================
+
+services:
+  photos:
+    build: .
+    image: finja-photos:1.0.0
+    container_name: finja-photos
+    networks:
+      - default
+      - immich
+    ports:
+      - "127.0.0.1:8092:8092"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 96
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8092/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+networks:
+  immich:
+    external: true
+    name: ${IMMICH_NETWORK:-immich_default}
