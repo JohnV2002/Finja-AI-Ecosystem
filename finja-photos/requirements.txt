@@ -1,10 +1,11 @@
 # Project: Finja - Twitch Interactivity Suite
 # Module: finja-photos / requirements.txt
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 1.0.0
+# Version: 1.0.1
 # Description: Direct dependencies; the image installs the hash-checked requirements.lock made from them.
-# New in v1.0.0: First version.
+# New in v1.0.1: Pillow, for small copies that really are small.
 # Copyright (c) 2026 J. Apps - Licensed under the MIT License.
 fastapi>=0.168.3
 uvicorn>=0.58.0
 requests>=2.34.2
+pillow>=13.0.0

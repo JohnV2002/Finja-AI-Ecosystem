@@ -5,7 +5,7 @@
 #   Project: Finja - Twitch Interactivity Suite
 #   Module:  finja-photos
 #   Author:  J. Apps (JohnV2002 / Sodakiller1)
-#   Version: 1.0.0
+#   Version: 1.0.1
 #
 #   Description: The photo service: asks Immich and passes small copies on.
 #   It has no volume and keeps nothing.

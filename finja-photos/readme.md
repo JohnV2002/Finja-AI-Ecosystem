@@ -1,4 +1,4 @@
-# 🖼️ Finja Photos v1.0.0
+# 🖼️ Finja Photos v1.0.1
 
 A small service for the **Finja AI Ecosystem** that lets Finja find and show photos from the owner's own [Immich](https://immich.app). It is the only way from Finja to the photo library, and it can only look.
 
@@ -6,7 +6,12 @@ A small service for the **Finja AI Ecosystem** that lets Finja find and show pho
 
 ---
 
-## 🆕 Changes (v1.0.0)
+## 🆕 Changes (v1.0.1)
+
+- **Small copies are really small:** at most 400 pixels, even when Immich is set to larger ones. Before, twelve of them were twelve megabytes.
+- **The first search after a break** may take up to 50 seconds: Immich then loads its model from the disk first.
+
+**v1.0.0:**
 
 - **First version**, for Immich 4: search by looks, day, place, person and text in the picture; small copies of single photos.
 
@@ -75,7 +80,7 @@ Everything except `/health` needs a request signed with jcomm (RFC 9421, HMAC-SH
 |--------|------|------|-------------|
 | `GET` | `/health` | *None* | Whether the service answers. *(No signature)* |
 | `POST` | `/search` | `{[words], [text], [people], [places], [since], [until], [kind], [limit]}` | Photos that fit. Without any wish: the newest ones. |
-| `GET` | `/photos/{id}/{size}` | *None* | A small copy, `small` or `large` (about 1440 pixels). JPEG or WebP. |
+| `GET` | `/photos/{id}/{size}` | *None* | A small copy, `small` (at most 400 pixels) or `large` (the preview of Immich, about 1440 pixels or more). JPEG or WebP. |
 
 The answer of a search: `{photos: [{id, day, place, kind}], people, place, unknown}`.
 

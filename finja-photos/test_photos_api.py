@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-photos / test_photos_api.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.0.0
+Version: 1.0.1
 Description: The service itself: who gets in, what comes back, and that a search is kept nowhere.
 New in v1.0.0: First version.
 Copyright (c) 2026 J. Apps - Licensed under the MIT License.
@@ -142,7 +142,7 @@ def test_without_a_key_it_does_not_even_start(monkeypatch):
 def test_flare_only_hears_of_our_own_errors(library, immich):
     config, problem = AnalyticsConfig.from_environment(
         photos_api.ROOT, {"ANALYTICS_ENABLED": "true", "ANALYTICS_ENDPOINT": "https://collector.example.invalid:8444",
-                          "ANALYTICS_KEY": base64.urlsafe_b64encode(os.urandom(32)).decode()}, version="1.0.0")
+                          "ANALYTICS_KEY": base64.urlsafe_b64encode(os.urandom(32)).decode()}, version="1.0.1")
     assert problem is None
     assert config.project_id == "finja-photos"
     sender = AnalyticsSender(config, root=photos_api.ROOT, transport=MagicMock(return_value=202), sampler=MagicMock())

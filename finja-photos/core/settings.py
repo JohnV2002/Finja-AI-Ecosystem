@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-photos / core / settings.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.0.0
+Version: 1.0.1
 Description: The photo service's settings from its own OpenBao record (KV v2, read only), kept in
     process memory. Nothing is written to a file or an environment variable.
 New in v1.0.0: First version.

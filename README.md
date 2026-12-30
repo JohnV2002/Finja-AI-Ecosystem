@@ -100,7 +100,7 @@ Reading the legend does not require the Error Contract plugin.
 | &nbsp;&nbsp;└─ finja-stable-diffusion | | ⛔ Not maintained | Local image generation (Docker, adapted). | Kept for reference only (since 2026-10-26) |
 | &nbsp;&nbsp;└─ finja-ocr | | ⛔ Not maintained | Dockerized Tika/Tesseract OCR. | Kept for reference only — OCR now lives in the Neural Network |
 | **finja-weather** 🌦️ | **v1.3.0** | 🟢 Stable | Weather microservice (OpenMeteo/Google) + API. | 147 tests · 🔥 Flare-connected |
-| **finja-photos** 🖼️ | **v1.0.0** | 🟢 Stable | Lets Finja find and show photos from the owner's own Immich: signed, keeps nothing, can only look. | 86 tests · 🔥 Flare-connected |
+| **finja-photos** 🖼️ | **v1.0.1** | 🟢 Stable | Lets Finja find and show photos from the owner's own Immich: signed, keeps nothing, can only look. | 90 tests · 🔥 Flare-connected |
 | **finja-canvas** 🎨 | **v1.2.0** | 🟢 Stable | Autonomous AI pixel-art canvas engine (Recraft Vector motifs, painter switch). | 12 tests · 🔥 Flare-connected · not connected to Finja yet |
 | **finja-omni-test** 👁️ | **v1.1.0** | 🟢 Stable | Local screen observation (OCR/Vision testbed). | 11 tests · 🔥 Flare-connected (analysis only, runs on Windows) |
 | **finja-youtube** 📺 | **v2.0.0** | 🔵 Testing | One YouTube Shorts tab for Finja, only watching, through a VPN. | 32 tests |

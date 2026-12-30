@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-photos / conftest.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.0.0
+Version: 1.0.1
 Description: An invented Immich that really listens on this machine and writes down what it was asked.
 New in v1.0.0: First version.
 Copyright (c) 2026 J. Apps - Licensed under the MIT License.

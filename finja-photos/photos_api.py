@@ -6,7 +6,7 @@
   Project: Finja - Twitch Interactivity Suite
   Module:  finja-photos / photos_api
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.0.0
+  Version: 1.0.1
 
 ----------------------------------------------------------------------
 
@@ -68,7 +68,7 @@ def _report_analytics_problem(problem: dict[str, Any]) -> None:
     logger.warning("%s %s context=%s", error.code, error, error.context)
 
 
-_analytics_config, _analytics_problem = AnalyticsConfig.from_environment(ROOT, settings, version="1.0.0")
+_analytics_config, _analytics_problem = AnalyticsConfig.from_environment(ROOT, settings, version="1.0.1")
 analytics = AnalyticsSender(_analytics_config, root=ROOT, on_failure=_report_analytics_problem)
 
 
