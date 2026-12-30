@@ -23,6 +23,7 @@ body:
         - finja-Open-Web-UI / web-crawler
         - finja-Open-Web-UI / other
         - finja-weather
+        - finja-photos
         - finja-youtube
         - finja-instagram
         - finja-canvas

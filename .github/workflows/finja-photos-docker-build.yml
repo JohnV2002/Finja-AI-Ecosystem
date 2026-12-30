@@ -1,0 +1,35 @@
+# .github/workflows/finja-photos-docker-build.yml
+name: Finja Photos Build Check
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'finja-photos/**'
+      - '.github/workflows/finja-photos-docker-build.yml'
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - 'finja-photos/**'
+      - '.github/workflows/finja-photos-docker-build.yml'
+
+
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+        
+      - name: Build Docker image for Finja Photos
+        working-directory: ./finja-photos
+        run: |
+          docker build . --file Dockerfile --tag finja-photos:check
+          # It has to start with a read-only disk and without any right, and to refuse whoever does not sign.
+          docker run -d --name photos --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+            -e IMMICH_URL=http://immich-server:2283 -e IMMICH_KEY=invented -p 127.0.0.1:8092:8092 finja-photos:check
+          for _ in $(seq 20); do curl -fsS http://127.0.0.1:8092/health && break; sleep 1; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8092/search -d '{}')" = 401
+          docker logs photos

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "title": "Error Code Legend",
-  "updated_at": "2026-12-29T19:17:56+00:00",
+  "updated_at": "2026-12-30T13:38:19+00:00",
   "description": "Public source of truth for every structured error code in this repository. Runtime implementations may remain module-local.",
   "namespaces": {
     "COMM": {
@@ -1065,6 +1065,42 @@
           "to_inbox": true,
           "introduced": "2026-12-29T15:41:37+00:00",
           "updated_at": "2026-12-29T15:41:37+00:00"
+        },
+        "545": {
+          "name": "PhotoLibraryError",
+          "owner": "finja-photos",
+          "module": "finja-photos",
+          "category": "tool",
+          "description": "Immich did not answer.",
+          "source": "finja-photos/core/exceptions.py",
+          "base_class": "AppError",
+          "to_inbox": true,
+          "introduced": "2026-12-30T13:38:18+00:00",
+          "updated_at": "2026-12-30T13:38:18+00:00"
+        },
+        "546": {
+          "name": "PhotosApiUnexpectedError",
+          "owner": "finja-photos",
+          "module": "finja-photos",
+          "category": "tool",
+          "description": "A request to the photo service failed unexpectedly.",
+          "source": "finja-photos/core/exceptions.py",
+          "base_class": "AppError",
+          "to_inbox": true,
+          "introduced": "2026-12-30T13:38:18+00:00",
+          "updated_at": "2026-12-30T13:38:18+00:00"
+        },
+        "547": {
+          "name": "PhotosSettingsError",
+          "owner": "finja-photos",
+          "module": "finja-photos",
+          "category": "tool",
+          "description": "The photo service could not get its settings, or Immich refuses its key.",
+          "source": "finja-photos/core/exceptions.py",
+          "base_class": "AppError",
+          "to_inbox": true,
+          "introduced": "2026-12-30T13:38:19+00:00",
+          "updated_at": "2026-12-30T13:38:19+00:00"
         },
         "552": {
           "name": "MusicLookupError",

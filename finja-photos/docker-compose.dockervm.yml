@@ -1,0 +1,32 @@
+# ======================================================================
+#          Finja Photos – Docker Compose (workload VM override)
+# ======================================================================
+#
+#   Project: Finja - Twitch Interactivity Suite
+#   Module:  finja-photos
+#   Author:  J. Apps (JohnV2002 / Sodakiller1)
+#   Version: 1.0.0
+#
+#   The service signs in to OpenBao itself. The files address, ca.crt,
+#   collector-ca.crt, collector-route.yml, role_id and secret_id live in
+#   ~/.config/finja-photos-bao. With userns-remap the container's user is a
+#   stranger on the host, so the files are readable for others; the folders
+#   above (home and .config, both 0700) keep every other account out.
+#
+#   New in v1.0.0: First version.
+#
+#   Copyright (c) 2026 J. Apps – Licensed under the MIT License.
+# ======================================================================
+
+services:
+  photos:
+    extends:
+      file: ../.config/finja-photos-bao/collector-route.yml
+      service: collector-route
+    volumes:
+      - type: bind
+        source: ../.config/finja-photos-bao
+        target: /run/secrets/finja-photos
+        read_only: true
+        bind:
+          create_host_path: false

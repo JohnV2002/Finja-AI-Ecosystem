@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Parameters of GET /photos/{id}/{size}",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "size"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "maxLength": 36
+    },
+    "size": {
+      "type": "string",
+      "enum": [
+        "small",
+        "large"
+      ]
+    }
+  }
+}
