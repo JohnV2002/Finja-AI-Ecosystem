@@ -2,15 +2,17 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-photos / test_immich.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.0.0
+Version: 1.0.1
 Description: What Immich is asked, what of its answers goes on, and that nothing else is possible.
 New in v1.0.0: First version.
 Copyright (c) 2026 J. Apps - Licensed under the MIT License.
 """
 import inspect
+import io
 import re
 
 import pytest
+from PIL import Image
 
 import immich as module
 from conftest import JPEG, KEY, WEBP, photo
@@ -102,6 +104,41 @@ def test_a_small_copy_and_what_it_really_is(library, immich):
     assert library.picture(ONE, "small") == (WEBP, "image/webp")
     assert library.picture(ONE, "large") == (JPEG, "image/jpeg")
     assert [query for _m, _p, query, _b, _k in immich.asked] == [{"size": "thumbnail"}, {"size": "preview"}]
+
+
+def painted(kind="JPEG", size=(1080, 1440)):
+    packed = io.BytesIO()
+    Image.effect_noise(size, 60).convert("RGB").save(packed, kind, quality=95)
+    return packed.getvalue()
+
+
+@pytest.mark.parametrize("kind", ["JPEG", "WEBP"])
+def test_a_small_copy_is_small_whatever_immich_is_set_to(library, immich, kind):
+    immich.pictures = {"thumbnail": painted(kind), "preview": painted(kind)}
+    data, what = library.picture(ONE, "small")
+    with Image.open(io.BytesIO(data)) as small:
+        assert (small.size, small.format, what) == ((300, 400), "WEBP", "image/webp")
+    assert len(data) < 60_000 < len(immich.pictures["thumbnail"])
+    assert library.picture(ONE, "large")[0] == immich.pictures["preview"]  # this one goes on as it is
+
+
+def test_broken_and_huge_pictures_are_refused(library, immich, monkeypatch):
+    immich.pictures["thumbnail"] = painted()[:50_000]
+    with pytest.raises(PhotoLibraryError, match="broken"):
+        library.picture(ONE, "small")
+    immich.pictures["thumbnail"] = painted()
+    monkeypatch.setattr(module, "MOST_PIXELS", 1000)
+    with pytest.raises(PhotoLibraryError, match="far too large"):
+        library.picture(ONE, "small")
+
+
+def test_only_the_search_by_looks_may_take_long(library, monkeypatch):
+    waited = {}
+    asks = library._session.request
+    monkeypatch.setattr(library._session, "request", lambda method, url, **more: (waited.update({url.rsplit("/", 1)[1]: more["timeout"][1]}), asks(method, url, **more))[1])
+    library.search({"words": "beach"})
+    library.search({})
+    assert (waited["smart"], waited["metadata"]) == (50, 20)
 
 
 def test_a_picture_that_this_key_must_not_see_is_simply_not_there(library, immich):

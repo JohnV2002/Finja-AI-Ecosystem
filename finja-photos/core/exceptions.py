@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-photos / core / exceptions.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.0.0
+Version: 1.0.1
 Description: Structured FINJA errors of the photo service (module finja-photos). The numbers are
     reserved in the repository-root error_contract.json.
 New in v1.0.0: First version.

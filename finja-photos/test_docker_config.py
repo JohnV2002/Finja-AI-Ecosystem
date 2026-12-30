@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-photos / test_docker_config.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.0.0
+Version: 1.0.1
 Description: The Docker files: pinned, locked, unprivileged, nothing to keep anything in.
 New in v1.0.0: First version.
 Copyright (c) 2026 J. Apps - Licensed under the MIT License.
@@ -31,7 +31,7 @@ def test_the_image_is_pinned_and_runs_unprivileged():
     lines = read("Dockerfile").splitlines()
     assert lines.index("USER photos") < next(i for i, line in enumerate(lines) if line.startswith("CMD"))
     assert "--only-binary=:all: --require-hashes -r requirements.lock" in read("Dockerfile")
-    for package in ("fastapi", "uvicorn", "requests"):
+    for package in ("fastapi", "uvicorn", "requests", "pillow"):
         assert f"\n{package}==" in read("requirements.lock")
 
 

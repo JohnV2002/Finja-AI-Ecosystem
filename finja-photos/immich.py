@@ -2,14 +2,16 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-photos / immich.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.0.0
+Version: 1.0.1
 Description: Everything this service can do with the photo library: search, and fetch a small
     copy of one picture. There is no way in here to change, delete or fetch an original.
-New in v1.0.0: First version, for Immich 4.
+New in v1.0.1: Small copies are really small, whatever size Immich is set to, and the first search
+    after a break may take its time.
 Copyright (c) 2026 J. Apps - Licensed under the MIT License.
 """
 from __future__ import annotations
 
+import io
 import json
 import re
 import time
@@ -19,6 +21,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import requests
+from PIL import Image
 from requests.adapters import HTTPAdapter
 
 from core.exceptions import PhotoLibraryError, PhotosSettingsError
@@ -28,7 +31,9 @@ RIGHTS = {"asset.read", "asset.view", "person.read"}  # what the key may do: exa
 KINDS = {"IMAGE": "photo", "VIDEO": "video"}
 MOST_PICTURE_BYTES = 6_000_000
 MOST_ANSWER_BYTES = 8_000_000
-SECONDS = (3, 20)  # the search by looks runs on a processor without a graphics card
+SECONDS = (3, 20)
+SECONDS_BY_LOOKS = (3, 50)  # after a break Immich loads its model from the disk first: 39 seconds were measured
+SMALL_PIXELS, SMALL_BYTES, MOST_PIXELS = 400, 40_000, 40_000_000
 AT_ONCE = 12
 CHECK_AGAIN = 3600  # seconds
 USUAL_LIMIT = 48
@@ -38,6 +43,22 @@ def plain(name: str) -> str:
     """ "Köln" and "koln" are the same place."""
     letters = unicodedata.normalize("NFKD", name.casefold())
     return " ".join(re.sub(r"[^\w]+", " ", "".join(one for one in letters if not unicodedata.combining(one))).split())
+
+
+def shrink(data: bytes) -> bytes:
+    """How large Immich makes its smallest copy is a setting there: 1440 pixels and a megabyte is possible, and a page shows many of them."""
+    try:
+        with Image.open(io.BytesIO(data), formats=("JPEG", "WEBP")) as picture:
+            if picture.width * picture.height > MOST_PIXELS:
+                raise PhotoLibraryError("Immich sent a picture that is far too large")
+            picture.draft("RGB", (SMALL_PIXELS, SMALL_PIXELS))  # a JPEG is not even unpacked in full
+            small = picture.convert("RGB")
+            small.thumbnail((SMALL_PIXELS, SMALL_PIXELS))
+            packed = io.BytesIO()
+            small.save(packed, "WEBP", quality=78)
+            return packed.getvalue()
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise PhotoLibraryError("Immich sent a broken picture", problem=type(exc).__name__) from None
 
 
 def closest(wanted: list[str], known: list[str]) -> str:
@@ -65,10 +86,11 @@ class Library:
             self._session.mount(scheme, HTTPAdapter(pool_maxsize=AT_ONCE, pool_block=True))
         self._checked = 0.0
 
-    def _ask(self, method: str, path: str, most: int, *, query: dict[str, str] | None = None, body: dict[str, Any] | None = None) -> bytes | None:
+    def _ask(self, method: str, path: str, most: int, *, query: dict[str, str] | None = None, body: dict[str, Any] | None = None,
+             seconds: tuple[int, int] = SECONDS) -> bytes | None:
         """None: there is no such thing, or this key must not see it (Immich makes no difference)."""
         try:
-            with self._session.request(method, f"{self._address}/api{path}", params=query, json=body, timeout=SECONDS,
+            with self._session.request(method, f"{self._address}/api{path}", params=query, json=body, timeout=seconds,
                                        allow_redirects=False, stream=True) as answer:
                 if answer.status_code in (401, 403):
                     raise PhotosSettingsError(f"Immich answers HTTP {answer.status_code}: the key is not valid, or a permission is missing")
@@ -108,11 +130,10 @@ class Library:
         data = self._ask("GET", f"/assets/{photo}/thumbnail", MOST_PICTURE_BYTES, query={"size": SIZES[size]})
         if data is None:
             return None
-        if data[:3] == b"\xff\xd8\xff":
-            return data, "image/jpeg"
-        if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-            return data, "image/webp"
-        raise PhotoLibraryError("Immich sent something that is no picture")
+        kind = "image/jpeg" if data[:3] == b"\xff\xd8\xff" else "image/webp" if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else ""
+        if not kind:
+            raise PhotoLibraryError("Immich sent something that is no picture")
+        return (shrink(data), "image/webp") if size == "small" and len(data) > SMALL_BYTES else (data, kind)
 
     # --- search
 
@@ -153,7 +174,7 @@ class Library:
             asked["takenBefore"] = f"{date.fromisoformat(last) + timedelta(days=2)}T00:00:00Z"
         if "since" in wish or "until" in wish:
             asked["size"] = limit * 4
-        answer = self._read("POST", "/search/smart", body=asked | {"query": words}) if words else self._read("POST", "/search/metadata", body=asked)
+        answer = self._read("POST", "/search/smart", body=asked | {"query": words}, seconds=SECONDS_BY_LOOKS) if words else self._read("POST", "/search/metadata", body=asked)
         try:
             photos = [self._photo(one) for one in answer["assets"]["items"] if one["type"] in KINDS and one["visibility"] == "timeline" and not one["isTrashed"]]
         except (KeyError, TypeError) as exc:
