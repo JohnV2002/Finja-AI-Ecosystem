@@ -6,7 +6,7 @@
   Project: Finja - Twitch Interactivity Suite
   Module:  jcomm / __init__.py
   Author:  J. Apps (JohnV2002 / Sodakiller1)
-  Version: 1.0.1
+  Version: 1.1.0
   Description: jcomm, the Python runtime of the Communication Contract:
                signed requests, replay protection, strict schemas.
 

@@ -5,7 +5,7 @@
 #   Project: Finja - Twitch Interactivity Suite
 #   Module:  finja-photos
 #   Author:  J. Apps (JohnV2002 / Sodakiller1)
-#   Version: 1.0.1
+#   Version: 1.1.0
 #
 #   Description: The photo service: asks Immich and passes small copies on.
 #   It has no volume and keeps nothing.
@@ -30,7 +30,7 @@ RUN pip install --no-cache-dir --only-binary=:all: --require-hashes -r requireme
     && adduser --system --ingroup photos photos
 
 # Application files stay owned by root: the service cannot change its own code.
-COPY photos_api.py immich.py analytics_sender.py ./
+COPY photos_api.py immich.py trips.py analytics_sender.py ./
 COPY analytics_contract.json communication_contract.json ./
 COPY contracts/communication ./contracts/communication
 COPY core ./core

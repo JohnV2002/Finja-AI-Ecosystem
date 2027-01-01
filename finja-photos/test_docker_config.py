@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-photos / test_docker_config.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.0.1
+Version: 1.1.0
 Description: The Docker files: pinned, locked, unprivileged, nothing to keep anything in.
 New in v1.0.0: First version.
 Copyright (c) 2026 J. Apps - Licensed under the MIT License.
@@ -21,7 +21,7 @@ def read(name):
 
 def test_only_named_files_reach_the_image():
     copied = [name for line in read("Dockerfile").splitlines() if line.startswith("COPY ") for name in line.split()[1:-1]]
-    assert copied == ["requirements.lock", "photos_api.py", "immich.py", "analytics_sender.py",
+    assert copied == ["requirements.lock", "photos_api.py", "immich.py", "trips.py", "analytics_sender.py",
                       "analytics_contract.json", "communication_contract.json", "contracts/communication", "core", "jcomm"]
     assert ".env" in read(".dockerignore").splitlines()
 

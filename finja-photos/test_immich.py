@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-photos / test_immich.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.0.1
+Version: 1.1.0
 Description: What Immich is asked, what of its answers goes on, and that nothing else is possible.
 New in v1.0.0: First version.
 Copyright (c) 2026 J. Apps - Licensed under the MIT License.
@@ -82,7 +82,7 @@ def test_names_are_compared_as_people_mean_them(wanted, known, name):
     assert closest(wanted, known) == name
 
 
-@pytest.mark.parametrize("rights", [["all"], ["asset.read", "asset.view", "person.read", "asset.delete"], ["asset.read", "asset.view"], []])
+@pytest.mark.parametrize("rights", [["all"], ["asset.read", "asset.view", "person.read", "asset.delete"], ["asset.read", "asset.view", "person.read", "album.read"], ["asset.read", "asset.view"], []])
 def test_a_key_that_may_do_more_or_less_is_not_used(library, immich, rights):
     immich.rights = rights
     for ask in (lambda: library.search({}), lambda: library.picture(ONE, "small")):
@@ -194,10 +194,15 @@ def test_the_key_never_goes_over_an_open_line(address, key):
         Library(address, key)
 
 
-def test_there_is_no_way_to_change_or_delete_anything():
+def test_there_is_no_way_to_change_or_delete_a_photo_or_an_album(library, immich):
     source = inspect.getsource(module)
-    assert set(re.findall(r'"(GET|POST|PUT|PATCH|DELETE)"', source)) == {"GET", "POST"}
     assert set(re.findall(r'f?"(/(?:search|assets|albums|people|tags|users|api-keys)[^"]*)"', source)) == {
-        "/assets/{photo}/thumbnail", "/api-keys/me", "/search/person", "/search/suggestions", "/search/smart", "/search/metadata"}
+        "/assets/{photo}/thumbnail", "/api-keys/me", "/search/person", "/search/suggestions", "/search/smart", "/search/metadata", "/albums", "/albums/{album}", "/albums/{album}/assets"}
+    made = library.new_album("Neu", [ONE])
+    library.change_album(made["id"], {"name": "Anders", "add": [photo(2)["id"]], "remove": [ONE]})
+    library.trips()
+    library.album(made["id"])
+    changing = {(method, path.replace(made["id"], "{album}")) for method, path, *_ in immich.asked if method != "GET" and "/search/" not in path}
+    assert changing == {("POST", "/api/albums"), ("PUT", "/api/albums/{album}/assets"), ("PATCH", "/api/albums/{album}"), ("DELETE", "/api/albums/{album}/assets")}
     assert "fullsize" not in module.SIZES.values()
     assert "original" not in module.SIZES.values()

@@ -1,0 +1,10 @@
+{
+  "scan_exclude": [],
+  "exceptions": [
+    {
+      "rule": "private_path",
+      "path": "finja-photos/contracts/communication/photos.album.*.v1.json",
+      "reason": "The pattern for the name of an album (no line breaks, no space at the ends) only looks like a network path. The module says the same in its own file."
+    }
+  ]
+}
