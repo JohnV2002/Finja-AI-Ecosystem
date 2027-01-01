@@ -5,7 +5,7 @@
 #   Project: Finja - Twitch Interactivity Suite
 #   Module:  finja-photos
 #   Author:  J. Apps (JohnV2002 / Sodakiller1)
-#   Version: 1.0.1
+#   Version: 1.1.0
 #
 #   The service, in the same Docker network as Immich. So its key never
 #   goes over the network of the house. Settings come from OpenBao
@@ -19,7 +19,7 @@
 services:
   photos:
     build: .
-    image: finja-photos:1.0.1
+    image: finja-photos:1.1.0
     container_name: finja-photos
     networks:
       - default

@@ -1,12 +1,18 @@
-# 🖼️ Finja Photos v1.0.1
+# 🖼️ Finja Photos v1.1.0
 
-A small service for the **Finja AI Ecosystem** that lets Finja find and show photos from the owner's own [Immich](https://immich.app). It is the only way from Finja to the photo library, and it can only look.
+A small service for the **Finja AI Ecosystem** that lets Finja find and show photos from the owner's own [Immich](https://immich.app) and sort them into albums. It is the only way from Finja to the photo library.
 
-**Important:** Finja runs on a public website, the photos are private. So Finja gets neither the key for Immich nor a way to it. This service holds the key, answers only signed requests, and keeps nothing: no photo, no word of a search, not even in its log.
+**Important:** Finja runs on a public website, the photos are private. So Finja gets neither the key for Immich nor a way to it. This service holds the key, answers only signed requests, and keeps nothing on a disk: no photo, no word of a search, no name of an album, not even in its log.
 
 ---
 
-## 🆕 Changes (v1.0.1)
+## 🆕 Changes (v1.1.0)
+
+- **Albums:** list, make, fill and rename them, and take photos out again. No album and no photo can be deleted.
+- **Trips:** finds days in a row far away from home among the photos that are in no album yet. It only counts days and places, no AI sees a photo.
+- **The key for Immich** may now have five more permissions (see below). With the old key everything else goes on as before.
+
+**v1.0.1:**
 
 - **Small copies are really small:** at most 400 pixels, even when Immich is set to larger ones. Before, twelve of them were twelve megabytes.
 - **The first search after a break** may take up to 50 seconds: Immich then loads its model from the disk first.
@@ -24,9 +30,15 @@ A small service for the **Finja AI Ecosystem** that lets Finja find and show pho
 | Search the timeline of the account the key belongs to | See anything that was archived, hidden, locked or put into the trash |
 | Say number, day, place and kind of a photo | Tell file names, exact coordinates or the camera |
 | Pass on the small copies that Immich has made itself | Fetch an original |
-| | Change, move or delete anything |
+| Make, fill and rename albums of this account, take photos out of them | Delete an album, touch an album of somebody else, share one |
+| Find trips among photos without an album | Change, move or delete a photo |
 
-The key for Immich gets **exactly three permissions**: `asset.read`, `asset.view` and `person.read`. Immich itself refuses everything else, even if this service were taken over. The service looks this up itself: a key that may do more or less is not used at all.
+The key for Immich gets **exactly** these permissions:
+
+- to look: `asset.read`, `asset.view`, `person.read`
+- for albums, all five or none: `album.read`, `album.create`, `album.update`, `albumAsset.create`, `albumAsset.delete`
+
+`albumAsset.delete` only takes a photo out of an album, the photo stays in the library. Immich itself refuses everything else, even if this service were taken over. The service looks this up itself: a key that may do more or less is not used at all.
 
 ---
 
@@ -36,6 +48,7 @@ The key for Immich gets **exactly three permissions**: `asset.read`, `asset.view
 |------|-------------|
 | `photos_api.py` | The service: signatures, limits, answers |
 | `immich.py` | Everything that is ever asked of Immich |
+| `trips.py` | How trips are found |
 | `core/` | Structured errors and the settings from OpenBao |
 | `jcomm/` | Signed requests (vendored, do not edit) |
 | `contracts/` | Error manifest and request schemas |
@@ -48,7 +61,7 @@ The key for Immich gets **exactly three permissions**: `asset.read`, `asset.view
 
 ### 1. Create the Key in Immich
 
-Log in as the person whose photos Finja may show, open **Account Settings → API Keys → New API Key**, and tick only the three permissions named above.
+Log in as the person whose photos Finja may show, open **Account Settings → API Keys → New API Key**, and tick only the permissions named above.
 
 ### 2. Prepare OpenBao
 
@@ -79,7 +92,13 @@ Everything except `/health` needs a request signed with jcomm (RFC 9421, HMAC-SH
 | Method | Path | Body | Description |
 |--------|------|------|-------------|
 | `GET` | `/health` | *None* | Whether the service answers. *(No signature)* |
-| `POST` | `/search` | `{[words], [text], [people], [places], [since], [until], [kind], [limit]}` | Photos that fit. Without any wish: the newest ones. |
+| `POST` | `/search` | `{[words], [text], [people], [places], [album], [since], [until], [kind], [limit]}` | Photos that fit. Without any wish: the newest ones. |
+| `GET` | `/albums` | *None* | The account's own albums: `{id, name, count, since, until, shared}`. |
+| `GET` | `/albums/{id}` | *None* | One of them with its `photos`, at most 2000. |
+| `POST` | `/albums` | `{name, photos}` | A new album. `added` says which photos Immich has really taken. |
+| `POST` | `/albums/{id}` | `{[name], [add], [remove]}` | Another name, photos into it or out of it. The answer holds `added` and `removed`, so that a change can be taken back. |
+| `GET` | `/trips` | *None* | At most twelve trips, the newest first: `{since, until, place, kind, count, photos}`. |
+| `GET` | `/trips/{since}/{until}` | *None* | All photos of one of these trips that are in no album. |
 | `GET` | `/photos/{id}/{size}` | *None* | A small copy, `small` (at most 400 pixels) or `large` (the preview of Immich, about 1440 pixels or more). JPEG or WebP. |
 
 The answer of a search: `{photos: [{id, day, place, kind}], people, place, unknown}`.
@@ -87,6 +106,8 @@ The answer of a search: `{photos: [{id, day, place, kind}], people, place, unkno
 - `words` are compared with the looks of the photos. Immich always has a "most similar" photo, so the last ones may not fit any more.
 - `people` are names of faces in Immich; all of them have to be in the picture. An unknown name gives no photos and `unknown: ["person"]`.
 - `places` are names of the same place, for example in two languages. An unknown one is looked for by its looks, and stands in `unknown`.
+- `album` is the name of an album, or how it begins. An unknown one gives no photos and `unknown: ["album"]`.
+- A trip is at least twelve photos more than 50 kilometres away from home, with at most two days without a photo in between. Home is where somebody has taken photos on the most different days of a year. The trips found last are kept in memory until the next time.
 - `since` and `until` are days (`2024-07-03`), as they were where the photo was taken.
 
 ---
@@ -105,7 +126,7 @@ pytest .
 | Problem | Solution |
 |---------|----------|
 | **401** | The request is unsigned, changed or signed with a key the service does not know. Check `JCOMM_KEY_<SERVICE>` in the settings record. |
-| **`FINJA-547` in the log** | OpenBao cannot be reached, `IMMICH_URL` or `IMMICH_KEY` is missing, Immich refuses the key, or the key has more or fewer than its three permissions (the log says which). |
+| **`FINJA-547` in the log** | OpenBao cannot be reached, `IMMICH_URL` or `IMMICH_KEY` is missing, Immich refuses the key, or the key has more or fewer permissions than agreed (the log says which). |
 | **502, `FINJA-545` in the log** | Immich is off or does not answer in time. |
 | **The container does not start: network not found** | Start Immich first, or name its network in `IMMICH_NETWORK`. |
 | **Changed settings not applying** | They are read at the start: restart the container. |

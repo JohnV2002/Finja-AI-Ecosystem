@@ -12,7 +12,7 @@
     "stores": [],
     "operator_secrets": {
       "signing_keys": "OpenBao KV v2, read only.",
-      "immich_key": "OpenBao KV v2, read only. At Immich it may read, view and list people, and change or delete nothing."
+      "immich_key": "OpenBao KV v2, read only. At Immich it may read, view, list people, and make, fill and rename albums. It can neither change nor delete a photo, nor delete an album."
     },
     "processors": {}
   },

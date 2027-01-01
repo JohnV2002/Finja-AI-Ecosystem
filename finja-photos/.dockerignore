@@ -1,7 +1,7 @@
 # Project: Finja - Twitch Interactivity Suite
 # Module: finja-photos / .dockerignore
 # Author: J. Apps (JohnV2002 / Sodakiller1)
-# Version: 1.0.1
+# Version: 1.1.0
 # Description: Keeps secrets, tests and tooling out of the build context. The Dockerfile copies
 #   only the files it names; this is the second line of defence.
 # New in v1.0.0: contracts/communication goes in, the service checks requests against it.

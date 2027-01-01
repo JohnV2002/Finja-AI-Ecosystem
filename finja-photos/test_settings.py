@@ -2,7 +2,7 @@
 Project: Finja - Twitch Interactivity Suite
 Module: finja-photos / test_settings.py
 Author: J. Apps (JohnV2002 / Sodakiller1)
-Version: 1.0.1
+Version: 1.1.0
 Description: The photo service's settings in OpenBao: how they are read and what is refused.
 New in v1.0.0: First version.
 Copyright (c) 2026 J. Apps - Licensed under the MIT License.
